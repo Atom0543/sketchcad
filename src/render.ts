@@ -28,7 +28,7 @@ export function shapePath(ctx: CanvasRenderingContext2D, s: Shape, v: View) {
   else if (s.t === 'circle') ctx.arc(X(s.c.x), Y(s.c.y), s.r * v.s, 0, Math.PI * 2)
   else if (s.t === 'arc') ctx.arc(X(s.c.x), Y(s.c.y), s.r * v.s, -s.a0, -(s.a0 + sweepOf(s)), true)
   else if (s.t === 'poly') { polyVerts(s).forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)))); ctx.closePath() }
-  else if (s.t === 'pl') { s.pts.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)))); if (s.closed) ctx.closePath() }
+  else if (s.t === 'pl') { for (const ring of [s.pts, ...(s.holes ?? [])]) { ring.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)))); if (s.closed) ctx.closePath() } }
   else if (s.t === 'bz') {
     if (s.nodes.length) ctx.moveTo(X(s.nodes[0].p.x), Y(s.nodes[0].p.y))
     for (const c of bzSegs(s)) ctx.bezierCurveTo(X(c[1].x), Y(c[1].y), X(c[2].x), Y(c[2].y), X(c[3].x), Y(c[3].y))
@@ -69,12 +69,13 @@ export function drawShape(ctx: CanvasRenderingContext2D, s: Shape, v: View, st: 
   }
   const ink = (s.t === 'text' || s.t === 'dim') && s.color && (st.w <= 2 || st.exact) ? s.color : st.color // own colour, unless highlighted
   shapePath(ctx, s, v)
-  if (s.fill && (s.t === 'rect' || s.t === 'circle' || s.t === 'poly' || (s.t === 'pl' && s.closed) || (s.t === 'bz' && s.closed))) { if (!st.noFill) { ctx.fillStyle = s.fill === 'paper' ? st.paper ?? '#fff' : s.fill; ctx.fill() } } // 'paper' = a hole in solid text
+  if (s.fill && (s.t === 'rect' || s.t === 'circle' || s.t === 'poly' || (s.t === 'pl' && s.closed) || (s.t === 'bz' && s.closed))) { if (!st.noFill) { const fc = s.fill === 'paper' ? st.paper ?? '#fff' : s.fill === 'burn' ? st.color : s.fill; ctx.fillStyle = fc; ctx.fill('evenodd') } } // 'paper' = a hole in solid text, 'burn' = fill in the layer colour
   if (st.fillOnly) return
   if (s.fo && st.w <= 2) return // bucket fill: colour only, outline appears when selected
   ctx.strokeStyle = ink; ctx.lineWidth = st.w; ctx.setLineDash(s.t === 'guide' ? [8, 6] : (st.dash ?? [])); ctx.stroke(); ctx.setLineDash([])
   if (s.t === 'dim') {
     const g = dimGeom(s)
+    if (g.ext.length) { ctx.beginPath(); for (const [a, b] of g.ext) { ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(b.x), Y(b.y)) }; ctx.setLineDash(st.exact ? [2 * v.s, 1.2 * v.s] : [6, 4]); ctx.stroke(); ctx.setLineDash([]) } // extension lines dashed, dimension line + arrows solid
     ctx.save(); ctx.translate(X(g.mid.x), Y(g.mid.y)); ctx.rotate(-g.ang)
     ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'
     ctx.font = `${s.drv ? '700 ' : ''}${st.exact ? s.size * v.s : Math.max(11, s.size * v.s)}px ${FONT}`

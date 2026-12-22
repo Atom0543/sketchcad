@@ -1,8 +1,10 @@
 // Laser-cutting helpers: kerf offset, open/duplicate path check, sheet utilisation. Pure geometry, opt-in from the UI.
-import { type Pt, type Shape, type Rect, dist, mid, polyEdges, rectEdges, arcAt, plEdges, tagOf, expandInst, bzFlatten, pointInside } from './geom'
+import { type Pt, type Shape, type Rect, dist, mid, polyEdges, polyVerts, rectEdges, arcAt, plEdges, tagOf, expandInst, bzFlatten, bzEdges, toBz, pointInside } from './geom'
+import { type Test, MACHINE } from './gcode'
 
-export type Laser = { on: boolean; colors: boolean; kerfOn: boolean; kerf: number; kerfTag: string }
-export const defaultLaser = (): Laser => ({ on: false, colors: true, kerfOn: false, kerf: 0.2, kerfTag: '' })
+// bedW/bedH = machine work area (mm); bx/by = where the bed's (0,0) corner sits in the drawing (set the first time the job window opens)
+export type Laser = { on: boolean; colors: boolean; kerfOn: boolean; kerf: number; kerfTag: string; fillGap: number; smax: number; bedW: number; bedH: number; bx?: number; by?: number; layout?: Record<string, Pt & { r?: number }>; air: boolean; airOnCmd: string; airOffCmd: string; test?: Test } // layout = per-part shift + turn (degrees, about the part's centre) on the bed (job only, the drawing stays put)
+export const defaultLaser = (): Laser => ({ on: false, colors: true, kerfOn: false, kerf: 0.2, kerfTag: '', fillGap: 0.1, smax: MACHINE.smax, bedW: MACHINE.bedW, bedH: MACHINE.bedH, air: false, airOnCmd: MACHINE.airOn, airOffCmd: MACHINE.airOff })
 /** Pure colours that laser software maps to layers (index = AutoCAD colour number). */
 export const LASER_HEX = ['#000000', '#ff0000', '#e6b800', '#00b400', '#00b4e6', '#0000ff', '#ff00ff', '#000000']
 export const laserColor = (s: Shape) => LASER_HEX[tagOf(s).color] ?? '#000000'
@@ -44,7 +46,7 @@ function offsetPoly(pts: Pt[], d: number): Pt[] | null {
 export function kerfApply(list: Shape[], L: Laser): Shape[] {
   const half = L.kerf / 2
   if (!L.kerfOn || !(half > 0)) return list
-  const mine = list.filter((s): s is Closed => isClosed(s) && (s.tag ?? '0') === (L.kerfTag || '0'))
+  const mine = list.filter((s): s is Closed => isClosed(s) && !s.fo && (s.tag ?? '0') === (L.kerfTag || '0'))
   return list.map((s) => {
     if (!isClosed(s) || !mine.includes(s)) return s
     const d = isHole(s, mine) ? -half : half
@@ -54,6 +56,44 @@ export function kerfApply(list: Shape[], L: Laser): Shape[] {
     const o = offsetPoly(s.t === 'bz' ? bzFlatten(s) : s.pts, d)
     return o ? { t: 'pl', pts: o, closed: true, tag: s.tag, g: s.g, fill: s.fill } : s
   })
+}
+
+/**
+ * Engraving a filled area = parallel lines `gap` mm apart. Laser programs (LightBurn, LaserGRBL) ignore SVG fills, and DXF has none,
+ * so the area is written as plain lines on the shape's layer. Holes come free: all fills of one layer are scanned together, even-odd.
+ */
+export function hatchFills(list: Shape[], gap: number): Shape[] {
+  if (!(gap > 0)) return list
+  const polyOf = (s: Shape): Pt[] | null => {
+    if (s.t === 'circle') return Array.from({ length: 180 }, (_, i) => ({ x: s.c.x + s.r * Math.cos((i * 2 * Math.PI) / 180), y: s.c.y + s.r * Math.sin((i * 2 * Math.PI) / 180) }))
+    if (s.t === 'rect') { if (s.r > 0) { const z = toBz(s); return z ? bzEdges(z).map(([a]) => a) : null } return rectEdges(s).map(([a]) => a) }
+    if (s.t === 'poly') return polyVerts(s)
+    if (s.t === 'pl' && s.closed) return s.pts
+    if (s.t === 'bz' && s.closed) return bzEdges(s).map(([a]) => a)
+    return null
+  }
+  const groups = new Map<string, { tag?: string; polys: Pt[][] }>()
+  for (const s of list) {
+    const p = s.fill ? polyOf(s) : null
+    if (!p) continue
+    const k = s.tag ?? '0'
+    if (!groups.has(k)) groups.set(k, { tag: s.tag, polys: [] })
+    groups.get(k)!.polys.push(p, ...(s.t === 'pl' ? s.holes ?? [] : []))
+  }
+  const lines: Shape[] = []
+  for (const g of groups.values()) {
+    const ys = g.polys.flat().map((q) => q.y), y0 = Math.min(...ys), y1 = Math.max(...ys), step = Math.max(gap, (y1 - y0) / 20000)
+    for (let y = y0 + step / 2; y < y1; y += step) {
+      const xs: number[] = []
+      for (const poly of g.polys) for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[j], b = poly[i]
+        if (a.y <= y !== b.y <= y) xs.push(a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x))
+      }
+      xs.sort((p, q) => p - q)
+      for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 1e-6) lines.push({ t: 'line', a: { x: xs[i], y }, b: { x: xs[i + 1], y }, tag: g.tag })
+    }
+  }
+  return [...list.filter((s) => !s.fo).map((s) => (s.fill ? { ...s, fill: undefined } : s)), ...lines]
 }
 
 export type Check = { open: Pt[]; dup: Pt[] }

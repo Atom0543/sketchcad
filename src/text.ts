@@ -75,11 +75,11 @@ const inside = (p: Pt, poly: Pt[]) => {
   return r
 }
 
-/** Closed paths for the cutter. Solid: letters filled, counters (holes of o, e, ก ...) painted in the paper colour. */
+/** Closed paths for the cutter. Solid: letters filled (fill 'burn' = in the layer colour, engraved), counters (holes of o, e, ก ...) painted in the paper colour. */
 export function textShapes(contours: BNode[][], solid: boolean, extra: Pick<Shape, 'tag' | 'g'>): Shape[] {
   const polys = contours.map((c) => c.map((n) => n.p))
   const hole = contours.map((c, i) => polys.filter((q, j) => j !== i && inside(c[0].p, q)).length % 2 === 1)
-  const mk = (i: number): Bz => ({ t: 'bz', nodes: contours[i], closed: true, ...extra, ...(solid ? { fill: hole[i] ? 'paper' : '#333333' } : {}) })
+  const mk = (i: number): Bz => ({ t: 'bz', nodes: contours[i], closed: true, ...extra, ...(solid ? { fill: hole[i] ? 'paper' : 'burn' } : {}) })
   const idx = contours.map((_, i) => i)
   return [...idx.filter((i) => !hole[i]), ...idx.filter((i) => hole[i])].map(mk) // holes after the letters they cut
 }

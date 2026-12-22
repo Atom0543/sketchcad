@@ -4,10 +4,10 @@ export type Pt = { x: number; y: number }
 export type Ref = { id: string; k: 'a' | 'b' | 'c' | 'r' | 'p'; i?: number }
 type B = { id?: string; tag?: string; g?: number; fill?: string; fo?: boolean } // tag = layer id, g = group id, fill = CSS colour (closed shapes), fo = fill-only region from the paint bucket (no outline)
 export type Rect = { t: 'rect'; x: number; y: number; w: number; h: number; r: number; sheet?: boolean } & B // sheet = material sheet frame (never exported)
-export type Dim = { t: 'dim'; a: Pt; b: Pt; off: number; size: number; kind?: 'len' | 'diam' | 'rad'; color?: string; ra?: Ref; rb?: Ref; cid?: string; dir?: number; drv?: boolean; val?: number } & B // pinned to geometry when ra/rb/cid are set; drv = locked to val
+export type Dim = { t: 'dim'; a: Pt; b: Pt; off: number; size: number; tx?: number; kind?: 'len' | 'diam' | 'rad'; color?: string; ra?: Ref; rb?: Ref; cid?: string; dir?: number; drv?: boolean; val?: number } & B // pinned to geometry when ra/rb/cid are set; drv = locked to val
 export type Poly = { t: 'poly'; c: Pt; n: number; ap: number; rot: number } & B // ap = apothem (centre to flat)
 export type Txt = { t: 'text'; p: Pt; s: string; size: number; tip?: Pt; color?: string } & B
-export type Pl = { t: 'pl'; pts: Pt[]; closed: boolean } & B // imported / converted polyline
+export type Pl = { t: 'pl'; pts: Pt[]; closed: boolean; holes?: Pt[][] } & B // imported / converted polyline; holes = cut-outs of a bucket fill region
 export type Guide = { t: 'guide'; p: Pt; d: Pt } & B // infinite construction line, never exported
 export type Img = { t: 'image'; x: number; y: number; w: number; h: number; img: string; op: number } & B // trace underlay
 export type Line = { t: 'line'; a: Pt; b: Pt } & B
@@ -23,7 +23,8 @@ export type Shape = Line | Rect | Circle | Arc | Dim | Poly | Txt | Pl | Guide |
 export const images: Record<string, string> = {}
 /** Component definitions (shapes relative to their own origin) and layers ("tags"). Saved with the project. */
 export const defs: Record<string, { name: string; shapes: Shape[] }> = {}
-export type Tag = { id: string; name: string; color: number; visible: boolean; locked: boolean } // color = ACI index, 0 = automatic
+export type Op = { power: number; speed: number; passes: number; mode?: 'cut' | 'engrave'; skip?: boolean; air?: boolean } // air: false = air assist off for this layer // laser settings of a layer: power %, speed mm/min, passes; mode cut = constant power (M3)
+export type Tag = { id: string; name: string; color: number; visible: boolean; locked: boolean; op?: Op } // color = ACI index, 0 = automatic
 export const tags: Tag[] = [{ id: '0', name: 'Untagged', color: 0, visible: true, locked: false }]
 export const tagOf = (s: Shape) => tags.find((t) => t.id === (s.tag ?? '0')) ?? tags[0]
 export const isVisible = (s: Shape) => tagOf(s).visible
@@ -161,6 +162,40 @@ export function toggleSmooth(s: Bz, i: number): Bz {
   n.hi = { x: -t.x * lp, y: -t.y * lp }; n.ho = { x: t.x * ln, y: t.y * ln }; n.sm = true
   return { ...s, nodes }
 }
+/**
+ * Round the corner at v between the straight edges that run toward a and b. r is cut down when the arc would not fit on the shorter edge.
+ * Gives the two tangent points (t0 on the a side, t1 on the b side), the arc centre and the radius used; null when the edges are almost in line.
+ */
+export function cornerFillet(a: Pt, v: Pt, b: Pt, r: number): { t0: Pt; t1: Pt; c: Pt; r: number } | null {
+  const la = dist(v, a), lb = dist(v, b)
+  if (la < 1e-9 || lb < 1e-9) return null
+  const ua = { x: (a.x - v.x) / la, y: (a.y - v.y) / la }, ub = { x: (b.x - v.x) / lb, y: (b.y - v.y) / lb }
+  const th = Math.acos(Math.max(-1, Math.min(1, ua.x * ub.x + ua.y * ub.y))) // angle between the two edges
+  if (th < 1e-3 || th > Math.PI - 1e-3) return null
+  const t = Math.tan(th / 2), rr = Math.min(r, Math.min(la, lb) * t)
+  if (!(rr > 1e-9)) return null
+  const d = rr / t, k = rr / Math.sin(th / 2) / Math.hypot(ua.x + ub.x, ua.y + ub.y)
+  return { t0: { x: v.x + ua.x * d, y: v.y + ua.y * d }, t1: { x: v.x + ub.x * d, y: v.y + ub.y * d }, c: { x: v.x + (ua.x + ub.x) * k, y: v.y + (ua.y + ub.y) * k }, r: rr }
+}
+/** The arc a fillet makes, as a shape (always the short way round). */
+export function filletArc(f: { t0: Pt; t1: Pt; c: Pt; r: number }, like: { tag?: string; g?: number }): Arc {
+  const a0 = Math.atan2(f.t0.y - f.c.y, f.t0.x - f.c.x), a1 = Math.atan2(f.t1.y - f.c.y, f.t1.x - f.c.x)
+  const ccw = Math.sin(a1 - a0) > 0
+  return { t: 'arc', c: f.c, r: f.r, a0: ccw ? a0 : a1, a1: ccw ? a1 : a0, tag: like.tag, g: like.g }
+}
+/** Round the plain corner at node i of a path whose two neighbouring edges are straight. Null for anything else (path ends, curved neighbours, already-smooth points). */
+export function filletNode(s: Bz, i: number, r: number): { s: Bz; r: number } | null {
+  const N = s.nodes.length, n = s.nodes[i], pi = s.closed ? (i + N - 1) % N : i - 1, ni = s.closed ? (i + 1) % N : i + 1
+  const prev = s.nodes[pi], next = s.nodes[ni], bent = (q?: Pt) => !!q && (q.x !== 0 || q.y !== 0)
+  if (N < 3 || !prev || !next || bent(n.hi) || bent(n.ho) || bent(prev.ho) || bent(next.hi)) return null
+  const f = cornerFillet(prev.p, n.p, next.p, r)
+  if (!f) return null
+  const sweep = 2 * Math.asin(Math.min(1, dist(f.t0, f.t1) / (2 * f.r))), h = (4 / 3) * Math.tan(sweep / 4) * f.r // cubic handle length for an arc of that sweep
+  const toward = (from: Pt): Pt => { const L = dist(from, n.p) || 1; return { x: ((n.p.x - from.x) / L) * h, y: ((n.p.y - from.y) / L) * h } }
+  const nodes = s.nodes.slice()
+  nodes.splice(i, 1, { p: f.t0, ho: toward(f.t0) }, { p: f.t1, hi: toward(f.t1) })
+  return { s: { ...s, nodes }, r: f.r }
+}
 /** Editable path version of a basic shape (so it can be reshaped and filled), or null if it has no path form. */
 export function toBz(s: Shape): Bz | null {
   const base = { tag: s.tag, g: s.g, fill: s.fill }
@@ -228,8 +263,9 @@ export function pointInside(s: Shape, p: Pt): boolean {
   const v = s.t === 'poly' ? polyVerts(s) : s.t === 'pl' && s.closed ? s.pts : s.t === 'bz' && s.closed ? bzFlatten(s) : null
   if (!v) return false
   let inside = false
-  for (let i = 0, j = v.length - 1; i < v.length; j = i++)
-    if (v[i].y > p.y !== v[j].y > p.y && p.x < ((v[j].x - v[i].x) * (p.y - v[i].y)) / (v[j].y - v[i].y) + v[i].x) inside = !inside
+  for (const ring of s.t === 'pl' && s.holes ? [v, ...s.holes] : [v]) // even-odd: a point in a hole is outside
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
+      if (ring[i].y > p.y !== ring[j].y > p.y && p.x < ((ring[j].x - ring[i].x) * (p.y - ring[i].y)) / (ring[j].y - ring[i].y) + ring[i].x) inside = !inside
   return inside
 }
 export function plEdges(s: Pl): [Pt, Pt][] {
@@ -247,20 +283,46 @@ export function leaderLines(s: Txt): [Pt, Pt][] {
   return [[s.tip, at], wing(0.35), wing(-0.35)]
 }
 export const dimText = (s: Dim, label: (mm: number) => string) => (s.kind === 'diam' ? '\u00d8' : s.kind === 'rad' ? 'R' : '') + label(dimGeom(s).len)
+/**
+ * Radius / diameter note: an arrow whose head touches the circle at b, coming from a label that hangs tx further out along a→b and off to the side by `off`.
+ * The label is level text beside the arrow's tail. len is what the label shows (the radius, or the diameter when a is the far end).
+ */
+function leaderGeom(s: Dim, L: number, u: Pt, n: Pt) {
+  const tip = s.b, lead = s.tx ?? s.size * 2
+  const T = { x: tip.x + u.x * lead + n.x * s.off, y: tip.y + u.y * lead + n.y * s.off } // tail of the arrow
+  const d = Math.hypot(T.x - tip.x, T.y - tip.y), v = d > 1e-9 ? { x: (T.x - tip.x) / d, y: (T.y - tip.y) / d } : u // from the head toward the label
+  const ah = Math.min(s.size * 0.6, d || Infinity), wing = (k: number): [Pt, Pt] => { const a = Math.atan2(v.y, v.x) + k; return [tip, { x: tip.x + ah * Math.cos(a), y: tip.y + ah * Math.sin(a) }] }
+  const side = v.x < 0 ? -1 : 1, half = s.size * 0.3 * (2 + String(Math.round(L)).length) // about half the label's width
+  return { p1: T, p2: tip, ext: [] as [Pt, Pt][], lines: [[T, tip], wing(0.35), wing(-0.35)] as [Pt, Pt][], mid: { x: T.x + side * (half + s.size * 0.25), y: T.y - s.size * 0.7 }, ang: 0, len: L }
+}
 export function dimGeom(s: Dim) {
   const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, L = Math.hypot(dx, dy) || 1
   const u = { x: dx / L, y: dy / L }, n = { x: -u.y, y: u.x }
+  if (s.kind === 'diam' || s.kind === 'rad') return leaderGeom(s, L, u, n)
   const p1 = { x: s.a.x + n.x * s.off, y: s.a.y + n.y * s.off }
   const p2 = { x: s.b.x + n.x * s.off, y: s.b.y + n.y * s.off }
   const e = Math.sign(s.off || 1) * 2 // extension overshoot
   const ex = (p: Pt, q: Pt): [Pt, Pt] => [p, { x: q.x + n.x * e, y: q.y + n.y * e }]
-  const tk = (p: Pt): [Pt, Pt] => {
-    const t = { x: (u.x + n.x) * 1.25, y: (u.y + n.y) * 1.25 }
-    return [{ x: p.x - t.x, y: p.y - t.y }, { x: p.x + t.x, y: p.y + t.y }]
+  const al = Math.min(s.size, L / 3), aw = al * 0.18 // arrowhead: tip on the line end, pointing outward-in
+  const arrow = (p: Pt, d: number): [Pt, Pt][] => {
+    const bx = p.x + u.x * al * d, by = p.y + u.y * al * d
+    const l = { x: bx + n.x * aw, y: by + n.y * aw }, r = { x: bx - n.x * aw, y: by - n.y * aw }
+    return [[p, l], [p, r], [l, r]]
   }
   let ang = Math.atan2(dy, dx)
   if (Math.cos(ang) < -1e-9) ang += Math.PI // keep text readable
-  return { p1, p2, lines: [[p1, p2], ex(s.a, p1), ex(s.b, p2), tk(p1), tk(p2)] as [Pt, Pt][], mid: mid(p1, p2), ang, len: L }
+  const m = mid(p1, p2), t = s.tx ?? 0 // the label can be slid along the line (tx), away from the middle
+  return { p1, p2, ext: [ex(s.a, p1), ex(s.b, p2)], lines: [[p1, p2], ...arrow(p1, 1), ...arrow(p2, -1)] as [Pt, Pt][], mid: { x: m.x + u.x * t, y: m.y + u.y * t }, ang, len: L }
+}
+/** Move only the dimension: its line moves toward / away from the measured points (off) and its label slides along the line (tx). The measured points stay. */
+export function dimSlide(s: Dim, dx: number, dy: number): Dim {
+  const L = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) || 1, ux = (s.b.x - s.a.x) / L, uy = (s.b.y - s.a.y) / L
+  return { ...s, off: s.off + (-uy * dx + ux * dy), tx: (s.tx ?? 0) + (ux * dx + uy * dy) }
+}
+/** A radius dimension shown as a diameter, or back; same circle, same line. Other kinds are left alone. */
+export function dimAs(s: Dim, kind: 'diam' | 'rad'): Dim {
+  if (s.kind === kind || (s.kind !== 'diam' && s.kind !== 'rad')) return s
+  return kind === 'rad' ? { ...s, kind, a: mid(s.a, s.b) } : { ...s, kind, a: { x: 2 * s.a.x - s.b.x, y: 2 * s.a.y - s.b.y } } // rad: from the centre to b; diam: across the centre
 }
 const rotP = (p: Pt, c: Pt, a: number): Pt => { const dx = p.x - c.x, dy = p.y - c.y, co = Math.cos(a), si = Math.sin(a); return { x: c.x + dx * co - dy * si, y: c.y + dx * si + dy * co } }
 const scaP = (p: Pt, c: Pt, k: number): Pt => ({ x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k })
@@ -282,7 +344,7 @@ export function rotateShape(s: Shape, c: Pt, a: number): Shape {
   if (s.t === 'arc') return { ...s, c: R(s.c), a0: s.a0 + a, a1: s.a1 + a }
   if (s.t === 'poly') return { ...s, c: R(s.c), rot: s.rot + a }
   if (s.t === 'text') return { ...s, p: R(s.p), tip: s.tip && R(s.tip) }
-  if (s.t === 'pl') return { ...s, pts: s.pts.map(R) }
+  if (s.t === 'pl') return { ...s, pts: s.pts.map(R), ...(s.holes && { holes: s.holes.map((h) => h.map(R)) }) }
   if (s.t === 'bz') return { ...s, nodes: s.nodes.map((n) => ({ ...n, p: R(n.p), hi: n.hi && rotP(n.hi, { x: 0, y: 0 }, a), ho: n.ho && rotP(n.ho, { x: 0, y: 0 }, a) })) }
   if (s.t === 'guide') return { ...s, p: R(s.p), d: rotP(s.d, { x: 0, y: 0 }, a) }
   if (s.t === 'inst') { const o = R({ x: s.x, y: s.y }); return { ...s, x: o.x, y: o.y, rot: (s.rot ?? 0) + a } }
@@ -306,7 +368,7 @@ export function flipShape(s: Shape, axis: 'h' | 'v', c: number): Shape {
   if (s.t === 'circle') return { ...s, c: P(s.c) }
   if (s.t === 'arc') return { ...s, c: P(s.c), a0: (h ? Math.PI : 0) - s.a1, a1: (h ? Math.PI : 0) - s.a0 } // reflection reverses the sweep
   if (s.t === 'poly') return { ...s, c: P(s.c), rot: (h ? Math.PI : 0) - s.rot }
-  if (s.t === 'pl') return { ...s, pts: s.pts.map(P) }
+  if (s.t === 'pl') return { ...s, pts: s.pts.map(P), ...(s.holes && { holes: s.holes.map((h) => h.map(P)) }) }
   if (s.t === 'bz') return { ...s, nodes: s.nodes.map((n) => ({ ...n, p: P(n.p), hi: n.hi && V(n.hi), ho: n.ho && V(n.ho) })) }
   if (s.t === 'guide') return { ...s, p: P(s.p), d: V(s.d) }
   if (s.t === 'rect') return h ? { ...s, x: 2 * c - s.x - s.w } : { ...s, y: 2 * c - s.y - s.h }
@@ -328,7 +390,7 @@ export function scaleShape(s: Shape, c: Pt, k: number): Shape {
   if (s.t === 'circle' || s.t === 'arc') return { ...s, c: S(s.c), r: s.r * k }
   if (s.t === 'poly') return { ...s, c: S(s.c), ap: s.ap * k }
   if (s.t === 'text') return { ...s, p: S(s.p), tip: s.tip && S(s.tip), size: s.size * k }
-  if (s.t === 'pl') return { ...s, pts: s.pts.map(S) }
+  if (s.t === 'pl') return { ...s, pts: s.pts.map(S), ...(s.holes && { holes: s.holes.map((h) => h.map(S)) }) }
   if (s.t === 'bz') return { ...s, nodes: s.nodes.map((n) => ({ ...n, p: S(n.p), hi: n.hi && { x: n.hi.x * k, y: n.hi.y * k }, ho: n.ho && { x: n.ho.x * k, y: n.ho.y * k } })) }
   if (s.t === 'guide') return { ...s, p: S(s.p) }
   if (s.t === 'rect') { const p = S({ x: s.x, y: s.y }); return { ...s, x: p.x, y: p.y, w: s.w * k, h: s.h * k, r: s.r * k } }
@@ -370,7 +432,10 @@ export function shapeDist(s: Shape, p: Pt): number {
   if (s.t === 'inst') return Math.min(Infinity, ...expandInst(s).map((c) => shapeDist(c, p)))
   if (s.t === 'line') return segDist(p, s.a, s.b)
   if (s.t === 'circle') return Math.abs(dist(p, s.c) - s.r)
-  if (s.t === 'dim') { const g = dimGeom(s); return Math.min(segDist(p, g.p1, g.p2), segDist(p, s.a, g.p1), segDist(p, s.b, g.p2)) }
+  if (s.t === 'dim') { // the label counts too (roughly 1.5 text heights round its middle), so a moved-away label can still be picked
+    const g = dimGeom(s), lab = Math.max(0, dist(p, g.mid) - s.size * 1.5)
+    return s.kind === 'diam' || s.kind === 'rad' ? Math.min(segDist(p, g.p1, g.p2), lab) : Math.min(segDist(p, g.p1, g.p2), segDist(p, s.a, g.p1), segDist(p, s.b, g.p2), lab)
+  }
   if (s.t === 'poly') return Math.min(...polyEdges(s).map(([a, b]) => segDist(p, a, b)))
   if (s.t === 'pl') return Math.min(Infinity, ...plEdges(s).map(([a, b]) => segDist(p, a, b)))
   if (s.t === 'guide') return Math.abs((p.x - s.p.x) * -s.d.y + (p.y - s.p.y) * s.d.x)
@@ -390,7 +455,7 @@ export function translate(s: Shape, dx: number, dy: number): Shape {
   if (s.t === 'line' || s.t === 'dim') return { ...s, a: m(s.a), b: m(s.b) }
   if (s.t === 'circle' || s.t === 'poly' || s.t === 'arc') return { ...s, c: m(s.c) }
   if (s.t === 'text') return { ...s, p: m(s.p), tip: s.tip && m(s.tip) }
-  if (s.t === 'pl') return { ...s, pts: s.pts.map(m) }
+  if (s.t === 'pl') return { ...s, pts: s.pts.map(m), ...(s.holes && { holes: s.holes.map((h) => h.map(m)) }) }
   if (s.t === 'bz') return { ...s, nodes: s.nodes.map((n) => ({ ...n, p: m(n.p) })) }
   if (s.t === 'guide') return { ...s, p: m(s.p) }
   return { ...s, x: s.x + dx, y: s.y + dy } // rect, image, inst
@@ -399,6 +464,7 @@ export function translate(s: Shape, dx: number, dy: number): Shape {
 /** A straight piece or an arc (a full circle is an arc with sweep TAU). u runs 0..len along it. */
 type Prim = { k: 'l'; a: Pt; b: Pt } | { k: 'a'; c: Pt; r: number; a0: number; sw: number }
 export function prims(s: Shape): Prim[] | null {
+  if (s.fo) return null // a bucket fill is an area, not outline pieces: the eraser removes it whole
   const L = (e: [Pt, Pt][]): Prim[] => e.map(([a, b]) => ({ k: 'l', a, b }))
   if (s.t === 'line') return L([[s.a, s.b]])
   if (s.t === 'rect') { if (s.sheet) return null; if (!(s.r > 0)) return L(rectEdges(s)); const z = toBz(s); return z ? L(bzEdges(z)) : null }
@@ -523,9 +589,17 @@ export function bounds(shapes: Shape[], skip: Shape['t'][] = ['guide']): Box | n
     else if (s.t === 'poly') polyVerts(s).forEach(add)
     else if (s.t === 'pl') s.pts.forEach(add)
     else if (s.t === 'bz') bzFlatten(s).forEach(add)
-    else if (s.t === 'dim') dimGeom(s).lines.forEach(([a, c]) => (add(a), add(c)))
+    else if (s.t === 'dim') { const g = dimGeom(s); [...g.lines, ...g.ext].forEach(([a, c]) => (add(a), add(c))) }
     else if (s.t === 'text') { add(s.p); add({ x: s.p.x + env.textW(s), y: s.p.y + s.size }); leaderLines(s).forEach(([a, c]) => (add(a), add(c))) }
     else if (s.t === 'image') add({ x: s.x, y: s.y }), add({ x: s.x + s.w, y: s.y + s.h })
   }
   return b
+}
+
+// ponytail: dev-only check of the corner fillet (90 degree corner, r 2 -> tangent points 2 from the corner, centre (2,2))
+if (import.meta.env?.DEV) {
+  const f = cornerFillet({ x: 10, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 10 }, 2)!
+  console.assert(Math.abs(f.t0.x - 2) < 1e-9 && Math.abs(f.t1.y - 2) < 1e-9 && Math.abs(f.c.x - 2) < 1e-9 && Math.abs(f.c.y - 2) < 1e-9, 'cornerFillet 90deg')
+  console.assert(Math.abs(cornerFillet({ x: 10, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 10 }, 99)!.r - 10) < 1e-9,'cornerFillet clamps r to the shorter edge')
+  console.assert(cornerFillet({ x: 10, y: 0 }, { x: 0, y: 0 }, { x: -10, y: 0 }, 2) === null, 'cornerFillet straight line')
 }

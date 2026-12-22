@@ -13,6 +13,7 @@ Windows 10/11 (needs Microsoft Edge WebView2, already present on most PCs). Use 
 - Edit: move, rotate, scale, flip, reflect, offset, fillet, point editing, groups, components, tags (layers)
 - Files: open / import DXF, SVG, PNG; save `.sketchcad`; export DXF, SVG, PNG, PDF (page setup, several pages)
 - Laser options (opt-in): layer colours, kerf, path check, material sheet
+- Laser job window: G-code for the AlgoLaser Alpha MK2, with values read from the machine ([MACHINE.md](MACHINE.md))
 - Auto-save with recovery
 
 ## Run

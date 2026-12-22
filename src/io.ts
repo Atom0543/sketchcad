@@ -43,7 +43,7 @@ export function toDxf(shapes: Shape[]): string {
       s += p(0, 'TEXT') + lay(sh) + p(10, sh.p.x) + p(20, sh.p.y) + p(30, 0) + p(40, sh.size) + p(1, sh.s)
     } else if (sh.t === 'dim') {
       const g = dimGeom(sh)
-      for (const [a, b] of g.lines) s += ln(a, b, sh)
+      for (const [a, b] of [...g.lines, ...g.ext]) s += ln(a, b, sh)
       const up = { x: -Math.sin(g.ang), y: Math.cos(g.ang) }
       const tx = g.mid.x + up.x * sh.size * 0.4, ty = g.mid.y + up.y * sh.size * 0.4
       s += p(0, 'TEXT') + lay(sh) + p(10, tx) + p(20, ty) + p(30, 0) + p(40, sh.size) + p(1, dimText(sh, label)) + p(50, deg(g.ang))
@@ -152,7 +152,7 @@ const n3 = (n: number) => +n.toFixed(3)
 export function svgBody(shapes: Shape[], label: Label, stroke = '#111', sw = 0.25): string {
   const f = (p: Pt) => `${n3(p.x)},${n3(-p.y)}`
   const line = (a: Pt, b: Pt) => `<line x1="${n3(a.x)}" y1="${n3(-a.y)}" x2="${n3(b.x)}" y2="${n3(-b.y)}"/>`
-  const F = (s: Shape) => (s.fill ? ` fill="${s.fill === 'paper' ? '#ffffff' : esc(s.fill)}"` : '')
+  const F = (s: Shape) => (s.fill ? ` fill="${s.fill === 'paper' ? '#ffffff' : s.fill === 'burn' ? stroke : esc(s.fill)}"${s.fo ? ' stroke="none"' : ''}` : '') // fo = bucket region: area only, its outline is already drawn
   const text = (s: string, p: Pt, size: number, ang = 0, anchor = 'start') =>
     `<text x="${n3(p.x)}" y="${n3(-p.y)}" font-size="${n3(size)}" text-anchor="${anchor}" fill="${stroke}" stroke="none" font-family="Segoe UI, Leelawadee UI, sans-serif"${ang ? ` transform="rotate(${n3(-deg(ang))} ${n3(p.x)} ${n3(-p.y)})"` : ''}>${esc(s)}</text>`
   let o = `<g fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">`
@@ -163,11 +163,13 @@ export function svgBody(shapes: Shape[], label: Label, stroke = '#111', sw = 0.2
     else if (s.t === 'rect') o += `<rect x="${n3(s.x)}" y="${n3(-(s.y + s.h))}" width="${n3(s.w)}" height="${n3(s.h)}"${s.r ? ` rx="${n3(s.r)}"` : ''}${F(s)}/>`
     else if (s.t === 'arc') { const a = arcAt(s, 0), b = arcAt(s, 1); o += `<path d="M${f(a)} A${n3(s.r)},${n3(s.r)} 0 ${sweepOf(s) > Math.PI ? 1 : 0} 0 ${f(b)}"/>` }
     else if (s.t === 'poly') o += `<polygon points="${polyVerts(s).map(f).join(' ')}"${F(s)}/>`
+    else if (s.t === 'pl' && s.closed && s.holes?.length) o += `<path fill-rule="evenodd" d="${[s.pts, ...s.holes].map((r) => 'M' + r.map(f).join(' L') + ' Z').join(' ')}"${F(s)}/>`
     else if (s.t === 'pl') o += `<${s.closed ? 'polygon' : 'polyline'} points="${s.pts.map(f).join(' ')}"${s.closed ? F(s) : ''}/>`
     else if (s.t === 'text') { for (const [a, b] of leaderLines(s)) o += line(a, b); o += text(s.s, s.p, s.size) }
     else if (s.t === 'dim') {
       const g = dimGeom(s)
       for (const [a, b] of g.lines) o += line(a, b)
+      for (const [a, b] of g.ext) o += line(a, b).replace('/>', ' stroke-dasharray="2 1.2"/>') // extension lines dashed
       const up = { x: -Math.sin(g.ang), y: Math.cos(g.ang) }
       o += text(dimText(s, label), { x: g.mid.x + up.x * s.size * 0.4, y: g.mid.y + up.y * s.size * 0.4 }, s.size, g.ang, 'middle')
     }
@@ -180,8 +182,9 @@ export function svgColored(shapes: Shape[], label: Label, colorOf: (s: Shape) =>
   for (const s of shapes) { const c = colorOf(s); g.set(c, [...(g.get(c) ?? []), s]) }
   return [...g].map(([c, l]) => svgBody(l, label, c, sw)).join('')
 }
-export function toSvg(shapes: Shape[], label: Label, colorOf?: (s: Shape) => string): string {
-  const b = bounds(shapes) ?? { x0: 0, y0: 0, x1: 100, y1: 100 }
+/** frame: use the whole drawing's extent, so a file with only some layers keeps the same origin as the others (cut + engrave files line up). */
+export function toSvg(shapes: Shape[], label: Label, colorOf?: (s: Shape) => string, frame?: { x0: number; y0: number; x1: number; y1: number } | null): string {
+  const b = frame ?? bounds(shapes) ?? { x0: 0, y0: 0, x1: 100, y1: 100 }
   const m = 5, w = b.x1 - b.x0 + 2 * m, h = b.y1 - b.y0 + 2 * m
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${n3(w)}mm" height="${n3(h)}mm" viewBox="${n3(b.x0 - m)} ${n3(-b.y1 - m)} ${n3(w)} ${n3(h)}">${colorOf ? svgColored(shapes, label, colorOf) : svgBody(shapes, label)}</svg>\n`
 }

@@ -1,8 +1,12 @@
 // Page setup: several pages, paper, scale (per page), scale label, placement; PDF download and browser print.
 import { jsPDF } from 'jspdf'
-import { type Pt, type Shape, bounds, polyVerts, dimGeom, leaderLines, deg, arcAt, bzSegs, dimText } from './geom'
+import { type Pt, type Shape, bounds, translate, polyVerts, dimGeom, leaderLines, deg, arcAt, bzSegs, dimText } from './geom'
 import { svgBody, svgColored, type Label } from './io'
 import { drawShape } from './render'
+import { FONTS } from './fonts'
+
+let fontB64: Promise<string> | null = null // Sarabun (Thai + Latin), embedded so Thai text and the scale note print correctly
+const loadFont = () => (fontB64 ??= fetch(FONTS.find((f) => f.id === 'sarabun')!.regular).then((r) => r.arrayBuffer()).then((b) => { let s = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s) }))
 
 export const PAPERS: Record<string, [number, number]> = {
   A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297], A5: [148, 210],
@@ -24,7 +28,7 @@ export function initPage(d: PageDeps) {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
   const dlg = $<HTMLDialogElement>('pg'), cv = $<HTMLCanvasElement>('pgCv')
   const paperSel = $<HTMLSelectElement>('pgPaper'), orient = $<HTMLSelectElement>('pgOrient'), scaleSel = $<HTMLSelectElement>('pgScale')
-  const ratio = $<HTMLInputElement>('pgRatio'), margin = $<HTMLInputElement>('pgMargin'), lw = $<HTMLInputElement>('pgLw')
+  const ratio = $<HTMLInputElement>('pgRatio'), margin = $<HTMLInputElement>('pgMargin'), lw = $<HTMLInputElement>('pgLw'), txt = $<HTMLInputElement>('pgTxt')
   const showScale = $<HTMLInputElement>('pgShowScale'), corner = $<HTMLSelectElement>('pgCorner')
   paperSel.innerHTML = Object.keys(PAPERS).map((k) => `<option${k === 'A4' ? ' selected' : ''}>${k}</option>`).join('')
   scaleSel.innerHTML = `<option value="fit">${d.t('fit')}</option>` + SCALES.map(([l, n]) => `<option value="${n}"${l === '1:1' ? ' selected' : ''}>${l}</option>`).join('') + `<option value="custom">${d.t('custom')}</option>`
@@ -32,10 +36,17 @@ export function initPage(d: PageDeps) {
   let cur = 0
   const assign: Record<string, number> = {} // unit id -> page index
 
-  const unitsOn = (i: number) => d.units().filter((u) => Math.min(assign[u.id] ?? 0, pages.length - 1) === i)
+  const pageOf = (id: string) => { const a = assign[id] ?? 0; return a < 0 ? -1 : Math.min(a, pages.length - 1) } // -1 = taken off every page
+  const unitsOn = (i: number) => d.units().filter((u) => pageOf(u.id) === i)
+  const off: Record<string, Pt> = {} // unit id -> how far that piece was dragged on the sheet (drawing mm); each piece moves on its own
+  const textFactor = () => Math.max(0.1, (parseFloat(txt.value) || 100) / 100) // text size on the sheet: text, dimension labels and the scale note; the drawing itself is not touched
+  const unitShapes = (u: Unit, tf = textFactor()) => {
+    const o = off[u.id]
+    return u.shapes.filter((s) => s.t !== 'guide' && s.t !== 'image').map((s) => (o ? translate(s, o.x, o.y) : s)).map((s) => (tf !== 1 && (s.t === 'text' || s.t === 'dim') ? { ...s, size: s.size * tf } : s))
+  }
   function layout(i: number) {
-    const cfg = pages[i]
-    const shapes = unitsOn(i).flatMap((u) => u.shapes).filter((s) => s.t !== 'guide' && s.t !== 'image')
+    const cfg = pages[i], tf = textFactor()
+    const shapes = unitsOn(i).flatMap((u) => unitShapes(u, tf))
     const b = bounds(shapes) ?? { x0: 0, y0: 0, x1: 1, y1: 1 }
     const [w0, h0] = PAPERS[paperSel.value]
     const land = orient.value === 'l'
@@ -51,7 +62,7 @@ export function initPage(d: PageDeps) {
   }
   /** "Scale 1:2" label in the chosen corner, in page millimetres. */
   function scaleLabel(L: ReturnType<typeof layout>) {
-    const c = corner.value, size = 3.5
+    const c = corner.value, size = 3.5 * textFactor()
     return { text: `${d.t('scaleWord')} ${ratioText(L.k)}`, x: c[1] === 'l' ? L.m : L.W - L.m, y: c[0] === 'b' ? L.H - L.m : L.m + size, size, align: (c[1] === 'l' ? 'left' : 'right') as 'left' | 'right' }
   }
   function syncForm() {
@@ -66,7 +77,8 @@ export function initPage(d: PageDeps) {
   function renderUnits() {
     const us = d.units()
     $('pgUnits').innerHTML = us.length > 1
-      ? us.map((u) => `<div class="row"><span title="${u.name}">${u.name}</span><select data-u="${u.id}">${pages.map((_, i) => `<option value="${i}"${Math.min(assign[u.id] ?? 0, pages.length - 1) === i ? ' selected' : ''}>${d.t('pageN')} ${i + 1}</option>`).join('')}</select></div>`).join('')
+      ? us.map((u) => { const p = pageOf(u.id) // tick = on this page (taken from wherever it was), untick = on no page
+        return `<label class="chk"><input type="checkbox" data-u="${u.id}"${p === cur ? ' checked' : ''}><span title="${u.name}">${u.name}${p >= 0 && p !== cur ? ` · ${d.t('pageN')} ${p + 1}` : ''}</span></label>` }).join('')
       : `<p class="note">${d.t('unitsHint')}</p>`
   }
   function refreshAll() { renderTabs(); renderUnits(); syncForm(); preview() }
@@ -97,11 +109,12 @@ export function initPage(d: PageDeps) {
     $('pgInfo').style.whiteSpace = 'pre-line'
   }
 
-  function toPdf(): Blob {
+  async function toPdf(): Promise<Blob> {
+    const font = await loadFont()
     let doc: jsPDF | null = null
     pages.forEach((_, i) => {
       const L = layout(i)
-      if (!doc) doc = new jsPDF({ unit: 'mm', format: [L.W, L.H], orientation: L.W > L.H ? 'l' : 'p' })
+      if (!doc) { doc = new jsPDF({ unit: 'mm', format: [L.W, L.H], orientation: L.W > L.H ? 'l' : 'p' }); doc.addFileToVFS('Sarabun.ttf', font); doc.addFont('Sarabun.ttf', 'Sarabun', 'normal'); doc.setFont('Sarabun') }
       else doc.addPage([L.W, L.H], L.W > L.H ? 'l' : 'p')
       const g = doc
       const X = (x: number) => L.cfg.pos.x + (x - L.b.x0) * L.k, Y = (y: number) => L.cfg.pos.y + (L.b.y1 - y) * L.k
@@ -117,7 +130,7 @@ export function initPage(d: PageDeps) {
       }
       const colorOf = d.color?.() ?? null
       const rgb = (c: string) => { const n = parseInt(c.replace('#', '').padEnd(6, '0').slice(0, 6), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const }
-      const style = (s: Shape) => { if (s.fill) { g.setFillColor(...rgb(s.fill === 'paper' ? '#ffffff' : s.fill)); return 'FD' } return 'S' }
+      const style = (s: Shape) => { if (s.fill) { g.setFillColor(...rgb(s.fill === 'paper' ? '#ffffff' : s.fill === 'burn' ? (colorOf ? colorOf(s) : '#111111') : s.fill)); return s.fo ? 'F' : 'FD' } return 'S' }
       for (const s of L.shapes) {
         if (colorOf) { const n = parseInt(colorOf(s).slice(1), 16); g.setDrawColor((n >> 16) & 255, (n >> 8) & 255, n & 255); g.setTextColor((n >> 16) & 255, (n >> 8) & 255, n & 255) }
         if (s.t === 'line') line(s.a, s.b)
@@ -129,11 +142,15 @@ export function initPage(d: PageDeps) {
         else if (s.t === 'arc') poly(Array.from({ length: 49 }, (_, j) => arcAt(s, j / 48)), false)
         else if (s.t === 'rect') g.roundedRect(X(s.x), Y(s.y + s.h), s.w * L.k, s.h * L.k, s.r * L.k, s.r * L.k, style(s))
         else if (s.t === 'poly') poly(polyVerts(s), true, style(s))
-        else if (s.t === 'pl') poly(s.pts, s.closed, s.closed ? style(s) : 'S')
+        else if (s.t === 'pl') {
+          poly(s.pts, s.closed, s.closed ? style(s) : 'S')
+          if (s.holes) { g.setFillColor(255, 255, 255); for (const h of s.holes) poly(h, true, s.fo ? 'F' : 'FD') } // holes: white over the fill
+        }
         else if (s.t === 'text') { leaderLines(s).forEach(([a, b]) => line(a, b)); text(s.s, s.p, s.size) }
         else if (s.t === 'dim') {
           const dg = dimGeom(s)
           dg.lines.forEach(([a, b]) => line(a, b))
+          g.setLineDashPattern([2, 1.2], 0); dg.ext.forEach(([a, b]) => line(a, b)); g.setLineDashPattern([], 0)
           const up = { x: -Math.sin(dg.ang), y: Math.cos(dg.ang) }
           text(dimText(s, d.label), { x: dg.mid.x + up.x * s.size * 0.4, y: dg.mid.y + up.y * s.size * 0.4 }, s.size, dg.ang, 'center')
         }
@@ -177,30 +194,55 @@ export function initPage(d: PageDeps) {
     refreshAll()
   })
   $('pgUnits').addEventListener('change', (e) => {
-    const el = e.target as HTMLSelectElement
-    if (el.dataset.u) { assign[el.dataset.u] = +el.value; pages.forEach((p) => (p.centered = true)); refreshAll() }
+    const el = e.target as HTMLInputElement
+    if (el.dataset.u) { assign[el.dataset.u] = el.checked ? cur : -1; pages.forEach((p) => (p.centered = true)); refreshAll() }
   })
-  let drag: { x: number; y: number } | null = null
-  cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing' })
+  let drag: { x: number; y: number; unit: string | null } | null = null
+  /** The piece under the pointer (smallest box wins when boxes overlap), or null for empty paper. */
+  function pieceAt(e: PointerEvent) {
+    const L = layout(cur), s = Math.min((cv.clientWidth - 24) / L.W, (cv.clientHeight - 24) / L.H)
+    const r = cv.getBoundingClientRect()
+    const wx = L.b.x0 + ((e.clientX - r.left - (cv.clientWidth - L.W * s) / 2) / s - L.cfg.pos.x) / L.k
+    const wy = L.b.y1 - ((e.clientY - r.top - (cv.clientHeight - L.H * s) / 2) / s - L.cfg.pos.y) / L.k
+    let best: string | null = null, ba = Infinity
+    for (const u of unitsOn(cur)) {
+      const b = bounds(unitShapes(u)); if (!b) continue
+      const a = (b.x1 - b.x0) * (b.y1 - b.y0)
+      if (wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1 && a < ba) { ba = a; best = u.id }
+    }
+    return best
+  }
+  cv.addEventListener('pointerdown', (e) => {
+    const unit = unitsOn(cur).length > 1 ? pieceAt(e) : null // with one piece (or empty paper) the whole page moves, as before
+    if (unit && pages[cur].scaleKey === 'fit') { pages[cur].scaleKey = 'custom'; pages[cur].ratio = 1 / layout(cur).k; syncForm() } // fit would rescale while a piece moves
+    drag = { x: e.clientX, y: e.clientY, unit }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'
+  })
   cv.addEventListener('pointermove', (e) => {
     if (!drag) return
     const L = layout(cur), s = Math.min((cv.clientWidth - 24) / L.W, (cv.clientHeight - 24) / L.H)
-    pages[cur].pos = { x: pages[cur].pos.x + (e.clientX - drag.x) / s, y: pages[cur].pos.y + (e.clientY - drag.y) / s }
-    pages[cur].centered = false; drag = { x: e.clientX, y: e.clientY }; preview()
+    const dx = (e.clientX - drag.x) / s, dy = (e.clientY - drag.y) / s
+    pages[cur].centered = false
+    if (drag.unit) {
+      const o = off[drag.unit] ?? { x: 0, y: 0 }
+      off[drag.unit] = { x: o.x + dx / L.k, y: o.y - dy / L.k }
+      const N = layout(cur) // bounds changed: shift the sheet origin so the other pieces stay put under the pointer
+      pages[cur].pos = { x: pages[cur].pos.x + (N.b.x0 - L.b.x0) * L.k, y: pages[cur].pos.y + (L.b.y1 - N.b.y1) * L.k }
+    } else pages[cur].pos = { x: pages[cur].pos.x + dx, y: pages[cur].pos.y + dy }
+    pages[cur].centered = false; drag = { ...drag, x: e.clientX, y: e.clientY }; preview()
   })
   cv.addEventListener('pointerup', () => { drag = null; cv.style.cursor = 'grab' })
-  for (const el of [paperSel, orient, scaleSel, ratio, margin, lw, showScale, corner]) el.addEventListener('input', () => {
+  for (const el of [paperSel, orient, scaleSel, ratio, margin, lw, txt, showScale, corner]) el.addEventListener('input', () => {
     if (el === scaleSel || el === ratio) {
       pages[cur].scaleKey = scaleSel.value; pages[cur].ratio = parseFloat(ratio.value) || 1; pages[cur].centered = true
       $('pgCustom').hidden = scaleSel.value !== 'custom'
     } else if (el !== lw && el !== showScale && el !== corner) pages.forEach((p) => (p.centered = true))
     preview()
   })
-  $('pgCenter').onclick = () => { pages[cur].centered = true; preview() }
+  $('pgCenter').onclick = () => { unitsOn(cur).forEach((u) => delete off[u.id]); pages[cur].centered = true; preview() } // also puts every piece back where it is in the drawing
   $('pgCancel').onclick = () => dlg.close()
   $('pgPdf').onclick = () => {
     if (d.units().some((u) => u.shapes.some((s) => s.t === 'text' && /[^\u0000-ÿ]/.test(s.s)))) d.toast(d.t('pdfThai'))
-    d.save(toPdf(), 'drawing.pdf'); dlg.close()
+    toPdf().then((b) => { d.save(b, 'drawing.pdf'); dlg.close() })
   }
   $('pgPrint').onclick = () => { dlg.close(); printPages() }
   return { open() { pages.forEach((p) => (p.centered = true)); dlg.showModal(); refreshAll() } }

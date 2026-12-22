@@ -50,10 +50,11 @@ export function weldLast(shapes: Shape[]): Shape[] {
 }
 
 /**
- * Paint-bucket region: the closed outline around p made of touching lines, arcs and curves (endpoints must meet).
+ * Paint-bucket region: the closed outline around p (plus the holes inside it) made of touching lines, arcs and curves (endpoints must meet).
  * Walks the face boundary of the planar graph; null when p is not enclosed.
  */
-export function faceAt(shapes: Shape[], p: Pt): Pt[] | null {
+export type Region = { pts: Pt[]; holes: Pt[][] }
+export function faceAt(shapes: Shape[], p: Pt): Region | null {
   const key = (q: Pt) => `${Math.round(q.x * 100)},${Math.round(q.y * 100)}`
   const at = new Map<string, Pt>(), adj = new Map<string, Set<string>>()
   const edges: [string, string][] = []
@@ -88,39 +89,67 @@ export function faceAt(shapes: Shape[], p: Pt): Pt[] | null {
       edges.push([ka, kb])
     }
   }
-  // nearest edge to the right of p, oriented so p is on its left
-  let best: [string, string] | null = null, bx = Infinity
-  for (const [ka, kb] of edges) {
-    let u = at.get(ka)!, v = at.get(kb)!, ku = ka, kv = kb
-    if (u.y === v.y) continue
-    if (u.y > v.y) { [u, v] = [v, u]; [ku, kv] = [kv, ku] }
-    if (!(u.y <= p.y && p.y < v.y)) continue
-    const x = u.x + ((p.y - u.y) / (v.y - u.y)) * (v.x - u.x)
-    if (x > p.x && x < bx) { bx = x; best = [ku, kv] }
-  }
-  if (!best) return null
-  const out: Pt[] = []
-  let [u, v] = best
-  const [u0, v0] = best
-  for (let n = 0; n < 20000; n++) {
-    out.push(at.get(u)!)
-    const pu = at.get(u)!, pv = at.get(v)!, back = Math.atan2(pu.y - pv.y, pu.x - pv.x)
-    let w = u, bestCw = Infinity
-    for (const k of adj.get(v)!) {
-      const q = at.get(k)!
-      let cw = (back - Math.atan2(q.y - pv.y, q.x - pv.x)) % TAU
-      if (cw < 0) cw += TAU
-      if (cw < 1e-9) cw = TAU
-      if (cw < bestCw) { bestCw = cw; w = k }
+  // Cast a ray to the right; the nearest edge, oriented so p is on its left, starts a boundary walk (face on the left).
+  // A clockwise walk means p is outside that piece of drawing (e.g. it hit a smaller shape inside the ring): skip it and cast on.
+  const skip = new Set<string>()
+  for (let tries = 0; tries < 200; tries++) {
+    let best: [string, string] | null = null, bx = Infinity
+    for (const [ka, kb] of edges) {
+      if (skip.has(ka)) continue
+      let u = at.get(ka)!, v = at.get(kb)!, ku = ka, kv = kb
+      if (u.y === v.y) continue
+      if (u.y > v.y) { [u, v] = [v, u]; [ku, kv] = [kv, ku] }
+      if (!(u.y <= p.y && p.y < v.y)) continue
+      const x = u.x + ((p.y - u.y) / (v.y - u.y)) * (v.x - u.x)
+      if (x > p.x && x < bx) { bx = x; best = [ku, kv] }
     }
-    u = v; v = w
-    if (u === u0 && v === v0) {
-      let area = 0
-      out.forEach((a, i) => { const b = out[(i + 1) % out.length]; area += a.x * b.y - b.x * a.y })
-      return area > 0 ? out : null
+    if (!best) return null
+    const out: Pt[] = []
+    let [u, v] = best
+    const [u0, v0] = best
+    let closed = false
+    for (let n = 0; n < 20000 && !closed; n++) {
+      out.push(at.get(u)!)
+      const pu = at.get(u)!, pv = at.get(v)!, back = Math.atan2(pu.y - pv.y, pu.x - pv.x)
+      let w = u, bestCw = Infinity
+      for (const k of adj.get(v)!) {
+        const q = at.get(k)!
+        let cw = (back - Math.atan2(q.y - pv.y, q.x - pv.x)) % TAU
+        if (cw < 0) cw += TAU
+        if (cw < 1e-9) cw = TAU
+        if (cw < bestCw) { bestCw = cw; w = k }
+      }
+      u = v; v = w
+      closed = u === u0 && v === v0
     }
+    if (closed && ringArea(out) > 0) return { pts: out, holes: holesOf(out, shapes) }
+    const todo = [best[0]] // not inside this piece: drop all of it and look further out
+    while (todo.length) { const k = todo.pop()!; if (skip.has(k)) continue; skip.add(k); todo.push(...adj.get(k)!) }
   }
   return null
+}
+
+const ringArea = (q: Pt[]) => q.reduce((a, b, i) => { const c = q[(i + 1) % q.length]; return a + b.x * c.y - c.x * b.y }, 0)
+const within = (p: Pt, poly: Pt[]) => {
+  let r = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    if (poly[i].y > p.y !== poly[j].y > p.y && p.x < ((poly[j].x - poly[i].x) * (p.y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x) r = !r
+  return r
+}
+/** Outline points of a closed shape, or null. */
+function ringOf(s: Shape): Pt[] | null {
+  if (!isVisible(s) || s.fo) return null
+  if (s.t === 'circle') return Array.from({ length: 90 }, (_, i) => ({ x: s.c.x + s.r * Math.cos((i * TAU) / 90), y: s.c.y + s.r * Math.sin((i * TAU) / 90) }))
+  if (s.t === 'rect' && s.r > 0) { const z = toBz(s); return z ? bzEdges(z).map(([a]) => a) : null }
+  if (s.t === 'rect' || s.t === 'poly') return straightEdges(s).map(([a]) => a)
+  if (s.t === 'pl' && s.closed) return s.pts
+  if (s.t === 'bz' && s.closed) return bzEdges(s).map(([a]) => a)
+  return null
+}
+/** Closed shapes lying wholly inside the region (a smaller rectangle inside a bigger one) are its holes, wound the opposite way. */
+function holesOf(outer: Pt[], shapes: Shape[]): Pt[][] {
+  const rings = shapes.map(ringOf).filter((r): r is Pt[] => !!r && r.length > 2 && r.every((v) => within(v, outer) && !outer.some((q) => dist(q, v) < EPS)))
+  return rings.filter((r, i) => !rings.some((o, j) => j !== i && within(r[0], o))).map((r) => (ringArea(r) > 0 ? [...r].reverse() : r)) // top-level holes only
 }
 
 /** Where the circle (c, r) meets the segment a-b. */

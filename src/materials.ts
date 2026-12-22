@@ -1,0 +1,43 @@
+// AlgoLaser Alpha MK2 20W material settings, copied from the maker's table (diode laser, GRBL):
+// https://algolaser.com/pages/material-settings-for-algolaser-machines  (checked 2026-10-20, every row re-compared 2026-11-07, "Alpha MK2 20W LightBurn / LaserGRBL" tables)
+// cut: [thickness mm, speed mm/min, power %, passes]   engrave: [speed mm/min, power %, line interval mm]
+// The maker lists cutting with M3 (constant power) and engraving with M4 (dynamic power). Rows the maker left blank are not here.
+export type Mat = { name: string; cut: [number, number, number, number][]; engrave?: [number, number, number] }
+export const MATERIALS: Mat[] = [
+  { name: "Bamboo", cut: [[8.5,100,100,1]], engrave: [20000,100,0.05] },
+  { name: "Basswood Plywood", cut: [[3.0,700,100,1],[5.0,300,100,1],[6.0,300,100,1],[8.0,200,100,1],[10.0,100,100,1],[12.0,100,100,1],[13.0,100,100,2],[14.0,100,100,2],[15.0,100,100,2],[20.0,200,100,15]], engrave: [20000,100,0.1] },
+  { name: "Birch Plywood", cut: [[4.0,400,100,1],[6.0,300,100,1],[9.0,100,100,1],[12.0,100,100,3]], engrave: [10000,100,0.1] },
+  { name: "Black Abs Sheet", cut: [[0.8,1200,100,1],[2.0,700,100,1],[3.0,400,100,1],[4.0,300,100,1],[6.0,200,100,2]], engrave: [30000,100,0.05] },
+  { name: "Black Acrylic", cut: [[5.0,100,100,1],[6.0,100,100,1],[8.0,100,100,1],[10.0,60,100,2],[15.0,100,100,4],[20.0,100,100,4],[25.0,100,100,10],[30.0,100,100,10],[45.0,100,100,15],[50.0,100,100,30]], engrave: [20000,100,0.1] },
+  { name: "Black Cardboard", cut: [[1.0,1100,100,1],[2.5,600,100,1]], engrave: [30000,100,0.05] },
+  { name: "Carbon Fiber Board", cut: [[0.2,200,100,1],[0.5,100,100,10]] },
+  { name: "Coated Duplex Board", cut: [[1.0,1100,100,1],[2.0,600,100,1]], engrave: [30000,100,0.1] },
+  { name: "Coated Metal", cut: [], engrave: [20000,100,0.1] },
+  { name: "Cold Rolled Sheet", cut: [], engrave: [2000,100,0.05] },
+  { name: "Colored Canvas", cut: [[0.6,2000,100,1]] },
+  { name: "Colored Paper", cut: [[0.2,10000,100,1]], engrave: [30000,100,0.1] },
+  { name: "Corrugated Board", cut: [[2.0,2000,100,1],[5.0,1000,100,1]] },
+  { name: "Dark Gray Acrylic", cut: [], engrave: [15000,100,0.05] },
+  { name: "Denim", cut: [[0.7,1800,100,1],[0.8,1800,100,1]], engrave: [20000,100,0.05] },
+  { name: "Dry Leaves", cut: [], engrave: [30000,100,0.1] },
+  { name: "Eucalyptus Plywood", cut: [[5.0,300,100,1],[10.0,200,100,2],[12.0,200,100,4],[15.0,300,100,6]], engrave: [10000,100,0.1] },
+  { name: "Gray Cardboard", cut: [[1.0,1200,100,1],[2.0,500,100,1],[3.0,300,100,1],[6.0,300,100,2]], engrave: [30000,100,0.1] },
+  { name: "Green Acrylic", cut: [[3.0,300,100,2],[5.0,100,100,2],[8.0,100,100,4]], engrave: [20000,100,0.05] },
+  { name: "Leather", cut: [[1.5,600,100,1],[2.0,600,100,1]], engrave: [30000,100,0.1] },
+  { name: "MDF", cut: [[3.0,200,100,1],[5.0,200,100,2],[12.0,300,100,6]], engrave: [15000,100,0.1] },
+  { name: "Navy Blue Canvas", cut: [], engrave: [20000,100,0.1] },
+  { name: "Orange Acrylic", cut: [], engrave: [20000,100,0.05] },
+  { name: "Paulownia Plank", cut: [[3.0,1000,100,1],[5.0,700,100,1],[8.0,500,100,1],[10.0,100,100,1],[12.0,100,100,1],[15.0,200,100,1],[20.0,200,100,3]], engrave: [20000,100,0.1] },
+  { name: "Pine Board", cut: [[5.0,200,100,1],[10.0,100,100,1],[12.0,100,100,1],[15.0,100,100,2],[19.0,100,100,3],[20.0,100,100,3],[30.0,100,100,10]], engrave: [15000,100,0.1] },
+  { name: "Polyvinyl Chloride", cut: [[3.0,1600,100,1],[5.0,900,100,1],[15.0,300,100,2]], engrave: [30000,100,0.05] },
+  { name: "Red Acrylic", cut: [[3.0,100,100,1],[5.0,100,100,1],[10.0,200,100,6]], engrave: [20000,100,0.05] },
+  { name: "Red Oak", cut: [[8.0,160,100,1],[10.0,130,100,1],[12.0,200,100,3],[15.0,200,100,4],[20.0,200,100,4],[25.0,200,100,10]] },
+  { name: "Red Translucent Acrylic", cut: [[3.0,100,100,1]], engrave: [10000,100,0.05] },
+  { name: "Rubber", cut: [[1.0,400,100,3]], engrave: [30000,100,0.1] },
+  { name: "Stainless Steel", cut: [], engrave: [3000,100,0.05] },
+  { name: "White ABS Sheet", cut: [[1.0,200,100,2]] },
+  { name: "White Canvas", cut: [[0.6,1000,100,1]] },
+  { name: "White Cardboard", cut: [[1.0,1100,100,1],[2.5,600,100,1],[3.0,600,100,1]], engrave: [15000,100,0.05] },
+  { name: "White Oak", cut: [[8.0,200,100,1],[10.0,160,100,1],[12.0,200,100,2],[15.0,200,100,4],[20.0,200,100,5]] },
+  { name: "Yellow Acrylic", cut: [[3.0,100,100,1],[5.0,100,100,2]], engrave: [20000,100,0.05] },
+]

@@ -1,9 +1,9 @@
 import './style.css'
 import {
-  type Pt, type Shape, type Rect, type Poly, type Txt, type Guide,
+  type Pt, type Shape, type Rect, type Poly, type Box, type Txt, type Guide,
   images, defs, tags, env, dist, mid, deg, segDist, nearestOnSeg, rectEdges, polyVerts, polyEdges, straightEdges,
   shapeDist, pointInside, translate, bounds, tagOf, isVisible, isLocked, flat, expandInst,
-  arcAt, arcFrom3, arcFromBulge, inArc, sweepOf, TAU, rotateShape, scaleShape,
+  arcAt, arcFrom3, arcFromBulge, inArc, sweepOf, TAU, rotateShape, scaleShape, cornerFillet, filletArc, filletNode, dimSlide, dimAs, type Dim,
   type BNode, type Bz, bzEdges, nearestOnBz, insertNode, toggleSmooth, toBz, fitFree, cubicAt, bzSegs, flipShape, reflectShape, trimErase, erasedPart, splitShape,
 } from './geom'
 import { drawShape, setImageLoadHandler, type View, FONT } from './render'
@@ -14,10 +14,12 @@ import { kvGet, kvSet } from './autosave'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { layoutText, textShapes } from './text'
 import { FONTS } from './fonts'
+import { toGcode, defaultOp, isCut, paths, testGcode, testCell, testBox, MACHINE, type Test } from './gcode'
+import { MATERIALS, type Mat } from './materials'
 import { segCross, weldLast, faceAt, offsetPoly, circleSegHits } from './infer'
-import { type Laser, type Check, defaultLaser, kerfApply, checkPaths, sheetStats, laserColor } from './laser'
+import { type Laser, type Check, defaultLaser, kerfApply, hatchFills, checkPaths, sheetStats, laserColor } from './laser'
 
-type Tool = 'select' | 'eraser' | 'line' | 'rect' | 'circle' | 'poly' | 'offset' | 'fillet' | 'move' | 'tape' | 'protractor' | 'dim' | 'text' | 'leader' | 'place' | 'arc' | 'arc2' | 'arc3' | 'rotate' | 'scale' | 'pen' | 'penline' | 'pencil' | 'node' | 'reflect' | 'bucket' | 'stext' | 'radial'
+type Tool = 'select' | 'eraser' | 'line' | 'rect' | 'circle' | 'poly' | 'offset' | 'fillet' | 'move' | 'tape' | 'protractor' | 'dim' | 'text' | 'leader' | 'place' | 'arc' | 'arc2' | 'arc3' | 'rotate' | 'scale' | 'pen' | 'penline' | 'pencil' | 'node' | 'reflect' | 'bucket' | 'stext' | 'radial' | 'radialR'
 type ToolBtn = Exclude<Tool, 'place'>
 
 // ---------- i18n ----------
@@ -25,17 +27,17 @@ const T = {
   en: {
     undo: 'Undo', redo: 'Redo', unit: 'Unit', theme: 'Theme', fc: 'From centre',
     mFile: 'File', mEdit: 'Edit', mView: 'View',
-    new: 'New', open: 'Open…', importf: 'Import…', save: 'Save project', exDxf: 'Export DXF', exSvg: 'Export SVG', exPng: 'Export PNG…', exPdf: 'Page setup / PDF…',
+    new: 'New', open: 'Open…', importf: 'Import…', save: 'Save', saveAs: 'Save as…', exDxf: 'Export DXF', exSvg: 'Export SVG', svgPick: 'Choose the layers to put in this SVG. For the machine\'s screen, export cut and engrave as separate files: every file uses the same frame, so they line up.', turnL: 'Turn', turnHint: 'Click a part on the bed to move or turn it (R = turn 90°, Shift+R = back).', exGcode: 'Laser job / G-code…', jobT: 'Laser job', airL: 'Control the air pump from G-code', airOnL: 'Air on command', airOffL: 'Air off command', airCol: 'Air', airNote: 'M8 / M9 comes from the maker\'s LightBurn profile for the original Alpha; the maker does not state it for the MK2. Your machine accepts M8, M9, M16 and M17, but only listening to the pump tells which pair drives it. If the pump does not react, try M16 = on, M16 S500 = 50%, M17 = off (reported on an AlgoLaser DIY 5W, where M9 only dropped the pump to 30%). Run a short test job first: if the machine shows "unsupported command", change the commands or untick this.', machT: 'Machine: AlgoLaser Alpha MK2 20W', machSet: 'Use this machine\'s settings (work area, S value, air commands)', machInfo: '<b>Maker\'s spec</b><br>Work area 400 × 400 mm (as your machine\'s screen reports; the web page says 400 × 410)<br>Machine: firmware AlgoLaser MK2 V4.0, laser module ALM-20 20W, TF card slot<br>20 W diode, 450 ±5 nm (blue)<br>Spot 0.16 × 0.14 mm at full power, 0.06 × 0.05 mm at 3%<br>Image engraving up to 30000 mm/min, movement 40000 mm/min (web page; your machine is set lower, see below)<br>Power 24 V 6 A · size 650 × 730 × 240 mm · 6.5 kg<br>Software: AlgoLaser app, LightBurn, LaserGRBL<br><br><b>G-code used here</b><br>GRBL, origin front-left, home first, S 0–1000<br>Cut M3, engrave M4 (the maker\'s table)<br>Speed is capped at 20040 mm/min; if a material asks for more, power drops by the same share<br><br><b>Read from your machine (22 Dec 2026)</b><br>AlgoLaser Alpha MK2, board MK2 V4.0, grblHAL 1.1f, USB 115200 baud<br>Max speed X 20040, Y 18040 mm/min · travel (G0) X 20040, Y 12628 mm/min · acceleration 2000 mm/s²<br>Work area 400 × 400 mm, reached in full with the beam off<br>$30 = 1000, $32 = 1 (laser mode), homing and soft limits on<br><br><b>Parts</b><br>Smart air pump (AAP 1.0, about 30 L/min per one shop listing): when a job runs from the machine\'s screen or the AlgoLaser app it sets the air itself, 100% for cutting and 30% for engraving. From a G-code file only the commands below reach it (not published for the MK2, test first).<br>Fans: the laser module cools itself; no G-code for it is published. The Safe kit enclosure fan and light are switched from the machine\'s screen.<br>Files: the screen takes SVG and images directly, and G-code from LightBurn / LaserGRBL. Nothing says the screen splits SVG colours into cut and engrave, so Export SVG lets you pick layers.<br>Honeycomb 400 × 400 mm: the dashed box in the preview, its place on the bed is assumed<br>Focus block: lower the module until it just touches the block, then the block should still pull out smoothly (focus height is not published)<br>Basic kit: honeycomb, Rotary Roller RR2, riser kit, air pump<br>Pro kit adds a smart camera, Safe kit a smart enclosure<br>Options: 1064 nm infrared module, Y-axis rotary chuck, smoke purifier<br>This app has no rotary or camera output.', testT: 'Material test grid', testMode: 'Test', testP: 'Power %', testV: 'Speed mm/min', testGrid: 'Columns × rows', testSize: 'Square mm', testPos: 'Position X, Y mm', testGo: 'Export test G-code', testHint: 'Power rises left → right, speed rises bottom → top (the table above is laid out as on the bed). The short line left of the bottom-left square marks the start corner. The test ignores your drawing.', testOut: 'The test grid does not fit on the machine bed', noCorner: 'No corner here: click right on a corner (two lines meeting, or a corner of a rectangle / polygon / path). Shift + click a rectangle rounds all four.', dimAsL: 'Show as', textPct: 'Text size (%)',bedT: 'Machine work area', bedHere: 'Reset layout (parts as drawn, machine corner at lower-left)', bedOut: 'Some parts are outside the machine work area: drag them in before exporting', jobHint: 'Click a part to see its size and position, drag it to place it on the bed (only for the G-code, your drawing stays as it is). Groups and components move on their own; loose lines move together.', noCutMat: 'The maker gives no cutting settings for this material (engrave only)', noEngMat: 'The maker gives no engraving settings for this material', pvcWarn: 'PVC (incl. foam board) gives off chlorine gas when lasered: it rusts the machine and is harmful to breathe. Only with strong ventilation, and clean the machine afterwards.', acrylNote: 'Blue laser: clear and blue acrylic let the beam through and do not cut. Use coloured / opaque acrylic. For clear acrylic the maker says to add laser colour paper.',layersT: 'Layers', modeCut: 'Cut', modeEng: 'Engrave', onL: 'On', jobTime: 'Estimated time', jobSize: 'Size', go: 'Export G-code', cancelL: 'Cancel', noSheet: 'No material sheet: (0,0) is the lower-left corner of the drawing. Add a sheet in Laser options to place parts on the material.', gcodeT: 'G-code settings', sMaxL: 'Full power S value ($30 in GRBL)', powerL: 'Power %', speedL: 'Speed mm/min', passesL: 'Passes', bedBig: 'Some parts are outside the material sheet', matT: 'Material', thickL: 'Thickness (mm)', applyMat: 'Apply to the layers (cut / engrave)', saveMat: 'Save my settings as a material', matName: 'Material name', rmMat: 'Delete this material', matApplied: 'Material settings applied to the layers', exPng: 'Export PNG…', exPdf: 'Page setup / PDF…',
     del: 'Delete', clearGuides: 'Clear guides', zoomExt: 'Zoom to fit',
     select: 'Select', eraser: 'Eraser', line: 'Line', rect: 'Rectangle', circle: 'Circle', poly: 'Polygon',
     offset: 'Offset', fillet: 'Round corners', move: 'Move', tape: 'Tape measure', protractor: 'Protractor',
     dim: 'Dimension', text: 'Text', leader: 'Leader',
     arc: 'Arc (centre, start, end)', arc2: '2 Point Arc', arc3: '3 Point Arc', rotate: 'Rotate', scale: 'Scale',
-    pageN: 'Page', addPage: 'Add page', delPage: 'Delete page', unitsT: 'Which page each piece goes on', scaleWord: 'Scale', showScale: 'Show scale on the page', scaleCorner: 'Scale label corner',
+    pageN: 'Page', addPage: 'Add page', delPage: 'Delete page', unitsT: 'Pieces on this page (tick to bring one here, untick to take it off)', scaleWord: 'Scale', showScale: 'Show scale on the page', scaleCorner: 'Scale label corner',
     cBL: 'Bottom left', cBR: 'Bottom right', cTL: 'Top left', cTR: 'Top right', emptyPage: 'This page is empty. Move a piece here from the list.', looseT: 'Everything else (ungrouped)',
     unitsHint: 'Pieces can only be split across pages when they are grouped or made into components.', copy: 'Copy', paste: 'Paste', dupl: 'Duplicate',
     laserT: 'Laser options', laserOn: 'Enable laser options', laserColors: 'Colour by tag in SVG / PDF / PNG', setCut: 'Set as Cut', setEngrave: 'Set as Engrave', setScore: 'Set as Score',
-    kerfOn: 'Compensate kerf on export', kerfMm: 'Kerf width (mm)', kerfTagL: 'Applies to tag', checkBtn: 'Check paths', checkOk: 'No open ends or doubled lines.',
+    kerfOn: 'Compensate kerf on export', kerfMm: 'Kerf width (mm)', fillGapL: 'Fill line spacing (mm) - filled areas are engraved as lines this far apart', kerfTagL: 'Applies to tag', checkBtn: 'Check paths', checkOk: 'No open ends or doubled lines.',
     checkRes: 'open ends', checkDup: 'doubled shapes', sheetT: 'Material sheet', sheetW: 'Width (mm)', sheetH: 'Height (mm)', addSheet: 'Add sheet',
     sheetUtil: 'Material used', sheetOut: 'parts outside the sheet', sheetNone: 'Add a sheet, then drag your parts onto it.',
     more: 'More tools', radius: 'Radius', startAng: 'Start angle (°)', endAng: 'End angle (°)',
@@ -55,7 +57,7 @@ const T = {
     editPts: 'Edit points', penline: 'Pen (straight lines)', pencil: 'Pencil (freehand)',
     h_penline0: 'Click to add corner points. Click the first point to close; Enter, double-click or right-click to finish.', h_penline1: 'Click to add corner points. Click the first point to close; Enter, double-click or right-click to finish.',
     h_pencil0: 'Press and drag to draw freely. Let go and the stroke is smoothed into an editable curve.', l_penline: '', l_pencil: '',
-    pen: 'Pen (curves)', node: 'Edit points', bucket: 'Paint bucket', stext: 'Outline text (laser)', h_stext0: 'Type the text in the box at the top left, pick a font, then click to place it. Letters are real paths: cut the outline, or engrave solid.', radial: 'Radius / diameter dimension', h_radial0: 'Click a circle or arc to measure', h_radial1: 'Move above / below (horizontal) or beside (vertical) the shape, then click to place · Shift switches radius ↔ diameter', l_stext: '', l_radial: '', stextPh: 'Type text…', stextSize: 'Size (mm)', stextSolid: 'Solid', stextBold: 'Bold', addFont: '+ Add font (.ttf / .otf)…', rmFont: 'Remove this font', badFont: 'Could not use this font', typeText: 'Type some text first', h_bucket0: 'Pick a colour from the bar at the top left, then click inside a closed shape to fill it · Shift+click clears the fill.', toPath: 'Convert to editable path', fillL: 'Fill', noFill: 'No fill', colorL: 'Colour', colorAuto: 'Automatic', notClosed: 'This outline is not closed: its lines or arcs do not all meet', nodesL: 'Points',
+    pen: 'Pen (curves)', node: 'Edit points', bucket: 'Paint bucket', stext: 'Outline text (laser)', h_stext0: 'Type the text in the box at the top left, pick a font, then click to place it. Letters are real paths: cut the outline, or engrave solid.', radial: 'Diameter arrow (Ø)', radialR: 'Radius arrow (R)', h_radial0: 'Click a circle or arc: an arrow will point at it and say its diameter (Ø)', h_radialR0: 'Click a circle or arc: an arrow will point at it and say its radius (R)', h_radial1: 'Move out to where the label goes, then click · change Ø / R later in the properties, move the label with Move', h_radialR1: 'Move out to where the label goes, then click · change Ø / R later in the properties, move the label with Move', l_stext: '', l_radial: '', l_radialR: '', stextPh: 'Type text…', stextSize: 'Size (mm)', stextSolid: 'Solid', stextBold: 'Bold', addFont: '+ Add font (.ttf / .otf)…', rmFont: 'Remove this font', badFont: 'Could not use this font', typeText: 'Type some text first', h_bucket0: 'Pick a colour from the bar at the top left, then click inside a closed shape to fill it · Shift+click clears the fill.', toPath: 'Convert to editable path', fillL: 'Fill', noFill: 'No fill', colorL: 'Colour', colorAuto: 'Automatic', notClosed: 'This outline is not closed: its lines or arcs do not all meet', nodesL: 'Points',
     h_pen0: 'Click = corner point · click and drag = curve point. Click the first point to close; Enter, double-click or right-click to finish; Backspace undoes a point.',
     h_pen1: 'Click = corner point · click and drag = curve point. Click the first point to close; Enter, double-click or right-click to finish; Backspace undoes a point.',
     h_node0: 'Click a shape to edit its points. Click the line to add a point there (it snaps to the middle) · drag the point or its handles (small circles) to turn and bend · double-click a point: corner ↔ smooth · Alt+drag the line bends it · Delete removes a point.',
@@ -81,7 +83,7 @@ const T = {
     h_poly1: 'Move to set the size (edge to edge), or type the width + Enter.',
     h_offset0: 'Click a shape to offset its edge',
     h_offset1: 'Pull in or out, or type a distance + Enter. Click to accept.',
-    h_fillet0: 'Click a rectangle to round its corners',
+    h_fillet0: 'Click a corner to round it (Shift + click a rectangle = all four corners)',
     h_fillet1: 'Move to set the radius, or type it + Enter. Click to accept.',
     h_move0: 'Click a base point (select shapes first, or click one)',
     h_move1: 'Click the destination, or type a distance + Enter. Shift locks the axis. Ctrl = copy.',
@@ -106,17 +108,17 @@ const T = {
   th: {
     undo: 'ย้อนกลับ', redo: 'ทำซ้ำ', unit: 'หน่วย', theme: 'ธีม', fc: 'จากจุดกึ่งกลาง',
     mFile: 'ไฟล์', mEdit: 'แก้ไข', mView: 'มุมมอง',
-    new: 'ใหม่', open: 'เปิด…', importf: 'นำเข้า…', save: 'บันทึกโปรเจกต์', exDxf: 'ส่งออก DXF', exSvg: 'ส่งออก SVG', exPng: 'ส่งออก PNG…', exPdf: 'ตั้งค่าหน้ากระดาษ / PDF…',
+    new: 'ใหม่', open: 'เปิด…', importf: 'นำเข้า…', save: 'บันทึก', saveAs: 'บันทึกเป็น…', exDxf: 'ส่งออก DXF', exSvg: 'ส่งออก SVG', svgPick: 'เลือก layer ที่จะใส่ใน SVG นี้ ถ้าส่งเข้าจอเครื่อง ให้ส่งออกงานตัดกับงานสลักแยกไฟล์ ทุกไฟล์ใช้กรอบเดียวกัน จึงวางตรงกัน', turnL: 'หมุน', turnHint: 'คลิกชิ้นงานบนพื้นที่เครื่องเพื่อย้ายหรือหมุน (R = หมุน 90°, Shift+R = หมุนกลับ)', exGcode: 'งานเลเซอร์ / G-code…', jobT: 'งานเลเซอร์', airL: 'สั่งเปิด/ปิดปั๊มลมจาก G-code', airOnL: 'คำสั่งเปิดลม', airOffL: 'คำสั่งปิดลม', airCol: 'ลม', airNote: 'M8 / M9 มาจากโปรไฟล์ LightBurn ของผู้ผลิตสำหรับ Alpha รุ่นแรก ผู้ผลิตไม่ได้ระบุไว้สำหรับ MK2 เครื่องของคุณรับทั้ง M8, M9, M16 และ M17 แต่ต้องฟังเสียงปั๊มเองว่าคู่ไหนสั่งปั๊มได้จริง ถ้าปั๊มไม่ตอบสนอง ลอง M16 = เปิด, M16 S500 = 50%, M17 = ปิด (มีรายงานจาก AlgoLaser DIY 5W ซึ่ง M9 แค่ลดปั๊มเหลือ 30%) ลองงานสั้นๆ ก่อน ถ้าเครื่องขึ้น "unsupported command" ให้เปลี่ยนคำสั่งหรือปิดตัวเลือกนี้', machT: 'เครื่อง: AlgoLaser Alpha MK2 20W', machSet: 'ใช้ค่าของเครื่องนี้ (พื้นที่ทำงาน ค่า S คำสั่งลม)', machInfo: '<b>สเปกจากผู้ผลิต</b><br>พื้นที่ทำงาน 400 × 400 มม. (ตามที่จอเครื่องของคุณแสดง หน้าเว็บผู้ผลิตเขียน 400 × 410)<br>เครื่อง: เฟิร์มแวร์ AlgoLaser MK2 V4.0, หัวเลเซอร์ ALM-20 20W, มีช่อง TF card<br>ไดโอด 20 W, 450 ±5 nm (สีน้ำเงิน)<br>จุดเลเซอร์ 0.16 × 0.14 มม. ที่กำลังเต็ม, 0.06 × 0.05 มม. ที่ 3%<br>สลักภาพสูงสุด 30000 มม./นาที, เคลื่อนที่ 40000 มม./นาที (ตามหน้าเว็บ เครื่องของคุณตั้งไว้ต่ำกว่า ดูด้านล่าง)<br>ไฟ 24 V 6 A · ขนาด 650 × 730 × 240 มม. · 6.5 กก.<br>โปรแกรม: แอป AlgoLaser, LightBurn, LaserGRBL<br><br><b>G-code ที่แอปนี้ใช้</b><br>GRBL จุดเริ่มซ้ายหน้า ต้อง home ก่อน S 0–1000<br>ตัด M3 สลัก M4 (ตามตารางผู้ผลิต)<br>ความเร็วถูกจำกัดที่ 20040 มม./นาที ถ้าวัสดุตั้งไว้สูงกว่านี้ กำลังจะลดลงตามสัดส่วนเดียวกัน<br><br><b>ค่าที่อ่านจากเครื่องของคุณ (22 ธ.ค. 2026)</b><br>AlgoLaser Alpha MK2, บอร์ด MK2 V4.0, grblHAL 1.1f, USB 115200 baud<br>ความเร็วสูงสุด X 20040, Y 18040 มม./นาที · เดินเปล่า (G0) X 20040, Y 12628 มม./นาที · ความเร่ง 2000 มม./วินาที²<br>พื้นที่ทำงาน 400 × 400 มม. เดินได้เต็มพื้นที่ (ทดสอบโดยปิดเลเซอร์)<br>$30 = 1000, $32 = 1 (โหมดเลเซอร์), เปิด homing และ soft limit<br><br><b>ส่วนประกอบ</b><br>ปั๊มลมอัจฉริยะ (AAP 1.0 ราว 30 ลิตร/นาที ตามร้านค้าหนึ่งร้าน): ถ้าสั่งงานจากจอเครื่องหรือแอป AlgoLaser ปั๊มจะปรับลมเอง ตัด 100% สลัก 30% ถ้าใช้ไฟล์ G-code จะเปิดปิดได้ด้วยคำสั่งด้านล่างเท่านั้น (ผู้ผลิตไม่ได้ระบุคำสั่งสำหรับ MK2 ให้ลองก่อน)<br>พัดลม: หัวเลเซอร์ระบายความร้อนเอง ผู้ผลิตไม่ได้ระบุคำสั่ง G-code สำหรับพัดลม ส่วนพัดลมและไฟของตู้ครอบ (ชุด Safe) เปิดปิดจากจอเครื่อง<br>ไฟล์: จอเครื่องรับ SVG และรูปภาพได้โดยตรง ส่วน G-code ส่งจาก LightBurn / LaserGRBL ไม่มีข้อมูลว่าจอเครื่องแยกสีใน SVG เป็นตัดกับสลักให้ จึงให้เลือก layer ตอนส่งออก SVG<br>รังผึ้ง 400 × 400 มม.: กรอบเส้นประในภาพ ตำแหน่งบนเครื่องเป็นค่าสมมติ<br>บล็อกโฟกัส: ลดหัวเลเซอร์จนแตะบล็อกพอดี และยังดึงบล็อกออกได้ลื่น (ผู้ผลิตไม่บอกระยะโฟกัส)<br>ชุด Basic: รังผึ้ง, Rotary Roller RR2, ขาเสริม, ปั๊มลม<br>ชุด Pro เพิ่มกล้องอัจฉริยะ ชุด Safe เพิ่มตู้ครอบ<br>อุปกรณ์เสริม: โมดูลอินฟราเรด 1064 nm, หัวจับหมุนแกน Y, เครื่องกรองควัน<br>แอปนี้ยังไม่รองรับ rotary และกล้อง', testT: 'แผ่นทดสอบวัสดุ', testMode: 'ทดสอบ', testP: 'กำลัง %', testV: 'ความเร็ว มม./นาที', testGrid: 'คอลัมน์ × แถว', testSize: 'ขนาดช่อง มม.', testPos: 'ตำแหน่ง X, Y มม.', testGo: 'ส่งออก G-code ทดสอบ', testHint: 'กำลังเพิ่มจากซ้ายไปขวา ความเร็วเพิ่มจากล่างขึ้นบน (ตารางด้านบนเรียงเหมือนบนเครื่อง) ขีดสั้นทางซ้ายของช่องล่างซ้ายคือมุมเริ่ม การทดสอบไม่ใช้แบบที่วาดไว้', testOut: 'แผ่นทดสอบใหญ่เกินพื้นที่เครื่อง', noCorner: 'ตรงนี้ไม่มีมุม: คลิกให้ตรงมุมพอดี (เส้นสองเส้นมาบรรจบกัน หรือมุมของสี่เหลี่ยม/รูปหลายเหลี่ยม/path) กด Shift + คลิกที่สี่เหลี่ยมเพื่อทำทั้งสี่มุม', dimAsL: 'แสดงเป็น', textPct: 'ขนาดตัวอักษร (%)',bedT: 'พื้นที่ทำงานของเครื่อง', bedHere: 'จัดวางใหม่ (ชิ้นงานกลับตามแบบ มุมเครื่องที่ซ้ายล่าง)', bedOut: 'มีชิ้นงานอยู่นอกพื้นที่เครื่อง ลากเข้ามาก่อนส่งออก', jobHint: 'คลิกชิ้นงานเพื่อดูขนาดและตำแหน่ง ลากเพื่อจัดวางบนพื้นที่เครื่อง (จัดเฉพาะใน G-code แบบที่เขียนไว้ไม่ขยับ) ชิ้นที่กรุ๊ปหรือเป็นคอมโพเนนต์ลากแยกกันได้ เส้นที่ไม่ได้กรุ๊ปจะย้ายไปด้วยกัน', noCutMat: 'ผู้ผลิตไม่มีค่าตัดสำหรับวัสดุนี้ (สลักได้อย่างเดียว)', noEngMat: 'ผู้ผลิตไม่มีค่าสลักสำหรับวัสดุนี้', pvcWarn: 'PVC (รวมพลาสวูด) ปล่อยก๊าซคลอรีนตอนโดนเลเซอร์ ทำให้เครื่องเป็นสนิมและอันตรายต่อการหายใจ ใช้เฉพาะเมื่อระบายอากาศดีมาก และทำความสะอาดเครื่องหลังใช้', acrylNote: 'เลเซอร์สีน้ำเงิน: อะคริลิคใสและอะคริลิคสีน้ำเงินแสงทะลุผ่าน ตัดไม่ได้ ใช้อะคริลิคสีทึบ สำหรับอะคริลิคใส ผู้ผลิตแนะนำให้แปะกระดาษสีสำหรับเลเซอร์',layersT: 'เลเยอร์', modeCut: 'ตัด', modeEng: 'สลัก', onL: 'ใช้', jobTime: 'เวลาโดยประมาณ', jobSize: 'ขนาด', go: 'ส่งออก G-code', cancelL: 'ยกเลิก', noSheet: 'ยังไม่มีแผ่นวัสดุ: จุด (0,0) คือมุมซ้ายล่างของงาน เพิ่มแผ่นวัสดุได้ในตัวเลือกงานเลเซอร์ เพื่อจัดวางชิ้นงานบนวัสดุ', gcodeT: 'ตั้งค่า G-code', sMaxL: 'ค่า S ที่กำลังเต็ม ($30 ใน GRBL)', powerL: 'กำลัง %', speedL: 'ความเร็ว มม./นาที', passesL: 'จำนวนรอบ', bedBig: 'มีชิ้นงานอยู่นอกแผ่นวัสดุ', matT: 'วัสดุ', thickL: 'ความหนา (มม.)', applyMat: 'ใส่ค่าให้เลเยอร์ (ตัด / สลัก)', saveMat: 'บันทึกค่าตั้งของฉันเป็นวัสดุ', matName: 'ชื่อวัสดุ', rmMat: 'ลบวัสดุนี้', matApplied: 'ใส่ค่าวัสดุให้เลเยอร์แล้ว', exPng: 'ส่งออก PNG…', exPdf: 'ตั้งค่าหน้ากระดาษ / PDF…',
     del: 'ลบ', clearGuides: 'ล้างเส้นไกด์', zoomExt: 'ซูมพอดีงาน',
     select: 'เลือก', eraser: 'ยางลบ', line: 'เส้น', rect: 'สี่เหลี่ยม', circle: 'วงกลม', poly: 'หลายเหลี่ยม',
     offset: 'ออฟเซ็ต (ขยับขอบ)', fillet: 'ทำมุมโค้งมน', move: 'ย้าย', tape: 'ตลับเมตร', protractor: 'ไม้โปรแทรกเตอร์ (วัดมุม)',
     dim: 'ใส่ขนาด', text: 'ข้อความ', leader: 'เส้นชี้ (Leader)',
     arc: 'อาร์ก (จุดศูนย์กลาง, จุดเริ่ม, จุดจบ)', arc2: 'อาร์ก 2 จุด', arc3: 'อาร์ก 3 จุด', rotate: 'หมุน', scale: 'ย่อ/ขยาย',
-    pageN: 'หน้า', addPage: 'เพิ่มหน้า', delPage: 'ลบหน้า', unitsT: 'แต่ละชิ้นอยู่หน้าไหน', scaleWord: 'สเกล', showScale: 'แสดงสเกลบนหน้ากระดาษ', scaleCorner: 'มุมที่แสดงสเกล',
+    pageN: 'หน้า', addPage: 'เพิ่มหน้า', delPage: 'ลบหน้า', unitsT: 'ชิ้นในหน้านี้ (ติ๊กเพื่อเอามาหน้านี้ เอาติ๊กออกเพื่อเอาออก)', scaleWord: 'สเกล', showScale: 'แสดงสเกลบนหน้ากระดาษ', scaleCorner: 'มุมที่แสดงสเกล',
     cBL: 'ล่างซ้าย', cBR: 'ล่างขวา', cTL: 'บนซ้าย', cTR: 'บนขวา', emptyPage: 'หน้านี้ว่าง ย้ายชิ้นงานมาจากรายการด้านซ้าย', looseT: 'ชิ้นอื่นๆ (ที่ไม่ได้จัดกลุ่ม)',
     unitsHint: 'แยกชิ้นไปคนละหน้าได้เมื่อจัดกลุ่มหรือสร้างเป็นคอมโพเนนต์แล้วเท่านั้น', copy: 'คัดลอก', paste: 'วาง', dupl: 'ทำซ้ำ (Duplicate)',
     laserT: 'ตัวเลือกงานเลเซอร์', laserOn: 'เปิดตัวเลือกงานเลเซอร์', laserColors: 'แยกสีตาม Tag ใน SVG / PDF / PNG', setCut: 'ตั้งเป็นตัด (Cut)', setEngrave: 'ตั้งเป็นแกะสลัก (Engrave)', setScore: 'ตั้งเป็นรอยขีด (Score)',
-    kerfOn: 'ชดเชย kerf ตอนส่งออก', kerfMm: 'ความกว้างรอยตัด kerf (มม.)', kerfTagL: 'ใช้กับ Tag', checkBtn: 'ตรวจเส้น', checkOk: 'ไม่พบเส้นเปิดหรือเส้นซ้อน',
+    kerfOn: 'ชดเชย kerf ตอนส่งออก', kerfMm: 'ความกว้างรอยตัด kerf (มม.)', fillGapL: 'ระยะห่างเส้นเติมสี (มม.) - พื้นที่ที่เติมสีจะสลักเป็นเส้นห่างเท่านี้', kerfTagL: 'ใช้กับ Tag', checkBtn: 'ตรวจเส้น', checkOk: 'ไม่พบเส้นเปิดหรือเส้นซ้อน',
     checkRes: 'ปลายเส้นเปิด', checkDup: 'รูปซ้อนกัน', sheetT: 'แผ่นวัสดุ', sheetW: 'กว้าง (มม.)', sheetH: 'สูง (มม.)', addSheet: 'เพิ่มแผ่น',
     sheetUtil: 'ใช้วัสดุ', sheetOut: 'ชิ้นอยู่นอกแผ่น', sheetNone: 'เพิ่มแผ่นวัสดุ แล้วลากชิ้นงานไปวาง',
     more: 'เครื่องมือเพิ่มเติม', radius: 'รัศมี', startAng: 'มุมเริ่ม (°)', endAng: 'มุมจบ (°)',
@@ -136,7 +138,7 @@ const T = {
     editPts: 'แก้ไขจุด (ดัดเส้น)', penline: 'ปากกา (เส้นตรง)', pencil: 'ดินสอ (วาดอิสระ)',
     h_penline0: 'คลิกเพื่อวางจุดมุม · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ', h_penline1: 'คลิกเพื่อวางจุดมุม · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ',
     h_pencil0: 'กดแล้วลากเพื่อวาดอิสระ ปล่อยเมาส์แล้วเส้นจะถูกทำให้เรียบเป็นเส้นโค้งที่แก้ไขได้', l_penline: '', l_pencil: '',
-    pen: 'ปากกา (เส้นโค้ง)', node: 'แก้ไขจุด', bucket: 'ถังสี', stext: 'ตัวอักษรเส้น (ตัดเลเซอร์)', h_stext0: 'พิมพ์ข้อความในกล่องมุมซ้ายบน เลือกฟอนต์ แล้วคลิกเพื่อวาง ตัวอักษรเป็นเส้นจริง ตัดตามขอบ หรือสลักแบบทึบได้', radial: 'ขนาดรัศมี / เส้นผ่านศูนย์กลาง', h_radial0: 'คลิกวงกลมหรือส่วนโค้งที่จะวัด', h_radial1: 'เลื่อนเมาส์ไปด้านบน/ล่าง (แนวนอน) หรือด้านข้าง (แนวตั้ง) ของรูป แล้วคลิกวาง · Shift สลับ รัศมี ↔ เส้นผ่านศูนย์กลาง', l_stext: '', l_radial: '', stextPh: 'พิมพ์ข้อความ…', stextSize: 'ขนาด (มม.)', stextSolid: 'ทึบ', stextBold: 'ตัวหนา', addFont: '+ เพิ่มฟอนต์ (.ttf / .otf)…', rmFont: 'ลบฟอนต์นี้', badFont: 'ใช้ฟอนต์นี้ไม่ได้', typeText: 'พิมพ์ข้อความก่อน', h_bucket0: 'เลือกสีที่แถบสีมุมซ้ายบน แล้วคลิกในรูปปิดเพื่อเทสี · Shift+คลิก เพื่อล้างสี', toPath: 'แปลงเป็นเส้นที่แก้ไขได้', fillL: 'สีพื้น', noFill: 'ไม่มีสีพื้น', colorL: 'สี', colorAuto: 'อัตโนมัติ', notClosed: 'เส้นรอบยังไม่ปิด: มีเส้นหรือส่วนโค้งที่ปลายไม่ชนกัน', nodesL: 'จำนวนจุด',
+    pen: 'ปากกา (เส้นโค้ง)', node: 'แก้ไขจุด', bucket: 'ถังสี', stext: 'ตัวอักษรเส้น (ตัดเลเซอร์)', h_stext0: 'พิมพ์ข้อความในกล่องมุมซ้ายบน เลือกฟอนต์ แล้วคลิกเพื่อวาง ตัวอักษรเป็นเส้นจริง ตัดตามขอบ หรือสลักแบบทึบได้', radial: 'ลูกศรบอกเส้นผ่านศูนย์กลาง (Ø)', radialR: 'ลูกศรบอกรัศมี (R)', h_radial0: 'คลิกวงกลมหรือส่วนโค้ง จะมีลูกศรชี้ที่วงกลมพร้อมบอกเส้นผ่านศูนย์กลาง (Ø)', h_radialR0: 'คลิกวงกลมหรือส่วนโค้ง จะมีลูกศรชี้ที่วงกลมพร้อมบอกรัศมี (R)', h_radial1: 'เลื่อนเมาส์ไปตำแหน่งที่จะวางตัวเลข แล้วคลิก · เปลี่ยน Ø / R ทีหลังได้ในแผงคุณสมบัติ ย้ายตัวเลขด้วยเครื่องมือย้าย', h_radialR1: 'เลื่อนเมาส์ไปตำแหน่งที่จะวางตัวเลข แล้วคลิก · เปลี่ยน Ø / R ทีหลังได้ในแผงคุณสมบัติ ย้ายตัวเลขด้วยเครื่องมือย้าย', l_stext: '', l_radial: '', l_radialR: '', stextPh: 'พิมพ์ข้อความ…', stextSize: 'ขนาด (มม.)', stextSolid: 'ทึบ', stextBold: 'ตัวหนา', addFont: '+ เพิ่มฟอนต์ (.ttf / .otf)…', rmFont: 'ลบฟอนต์นี้', badFont: 'ใช้ฟอนต์นี้ไม่ได้', typeText: 'พิมพ์ข้อความก่อน', h_bucket0: 'เลือกสีที่แถบสีมุมซ้ายบน แล้วคลิกในรูปปิดเพื่อเทสี · Shift+คลิก เพื่อล้างสี', toPath: 'แปลงเป็นเส้นที่แก้ไขได้', fillL: 'สีพื้น', noFill: 'ไม่มีสีพื้น', colorL: 'สี', colorAuto: 'อัตโนมัติ', notClosed: 'เส้นรอบยังไม่ปิด: มีเส้นหรือส่วนโค้งที่ปลายไม่ชนกัน', nodesL: 'จำนวนจุด',
     h_pen0: 'คลิก = จุดมุม · คลิกแล้วลาก = จุดโค้ง · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ · Backspace = ลบจุดล่าสุด',
     h_pen1: 'คลิก = จุดมุม · คลิกแล้วลาก = จุดโค้ง · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ · Backspace = ลบจุดล่าสุด',
     h_node0: 'คลิกรูปเพื่อแก้จุด คลิกบนเส้นเพื่อเพิ่มจุดตรงนั้น (ใกล้กึ่งกลางจะเกาะกึ่งกลางพอดี) · ลากจุดหรือก้านจับ (วงกลมเล็ก) เพื่อหมุนและดัดโค้ง · ดับเบิลคลิกจุด: มุม ↔ โค้ง · Alt+ลากที่เส้น = ดัดตรงๆ · Delete ลบจุด',
@@ -162,7 +164,7 @@ const T = {
     h_poly1: 'เลื่อนเมาส์กำหนดขนาด (วัดขอบถึงขอบ) หรือพิมพ์ความกว้าง + Enter',
     h_offset0: 'คลิกที่รูปเพื่อขยับขอบเข้า/ออก',
     h_offset1: 'ดึงเข้าหรือออก หรือพิมพ์ระยะ + Enter · คลิกเพื่อยืนยัน',
-    h_fillet0: 'คลิกที่สี่เหลี่ยมเพื่อทำมุมโค้ง',
+    h_fillet0: 'คลิกที่มุมที่ต้องการให้โค้ง (Shift + คลิกที่สี่เหลี่ยม = ทั้งสี่มุม)',
     h_fillet1: 'เลื่อนเมาส์กำหนดรัศมี หรือพิมพ์ค่า + Enter · คลิกเพื่อยืนยัน',
     h_move0: 'คลิกจุดฐาน (เลือกรูปก่อน หรือคลิกที่รูปเลย)',
     h_move1: 'คลิกจุดปลายทาง หรือพิมพ์ระยะ + Enter · Shift ล็อกแกน · Ctrl = คัดลอก',
@@ -210,7 +212,11 @@ let hover = -1
 let tool: Tool = 'line'
 let start: Pt | null = null
 let dimB: Pt | null = null
+let dimEnd: 'a' | 'b' | null = null // Move tool: dragging one measured end of the selected dimension (moveSet[0])
 let filletIdx = -1
+/** The corner being rounded: where it is, which shapes it touches, and how to build the result for a radius (null when it cannot be made). */
+type Fix = { r: number; set: [number, Shape][]; del: number[]; add: Shape[] }
+let fcor: { v: Pt; sel: number[]; make: (r: number) => Fix | null } | null = null
 let moveSet: number[] = []
 let offsetIdx = -1
 let offsetMag = 0
@@ -333,21 +339,32 @@ function edgeSnap(p: Pt): SP | null {
   })
   return best
 }
-/** Where two edges (or guides) cross near the cursor. */
+/** Where two edges, guides, circles or arcs cross near the cursor (circles and arcs exactly, not as flattened pieces). */
 function interSnap(p: Pt): SP | null {
   const tol = 10 / view.s
-  const segs: [Pt, Pt][] = []
+  const segs: [Pt, Pt][] = [], rings: { c: Pt; r: number; arc?: Extract<Shape, { t: 'arc' }> }[] = []
   shapes.forEach((s, i) => {
     if (moveSet.includes(i) || !isVisible(s) || (nodeDrag && i === sel)) return
     const e: [Pt, Pt][] = s.t === 'guide' ? [[{ x: s.p.x - s.d.x * 1e5, y: s.p.y - s.d.y * 1e5 }, { x: s.p.x + s.d.x * 1e5, y: s.p.y + s.d.y * 1e5 }]] : s.t === 'bz' ? bzEdges(s) : straightEdges(s)
     for (const [a, b] of e) if (segDist(p, a, b) < tol * 1.5) segs.push([a, b])
+    for (const q of s.t === 'inst' ? expandInst(s) : [s]) if ((q.t === 'circle' || q.t === 'arc') && Math.abs(dist(p, q.c) - q.r) < tol * 1.5) rings.push({ c: q.c, r: q.r, arc: q.t === 'arc' ? q : undefined })
   })
+  const onRing = (g: (typeof rings)[number], q: Pt) => !g.arc || inArc(g.arc, Math.atan2(q.y - g.c.y, q.x - g.c.x))
+  const hits: Pt[] = []
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) { const q = segCross(segs[i][0], segs[i][1], segs[j][0], segs[j][1]); if (q) hits.push(q) }
+  for (const g of rings) for (const [a, b] of segs) hits.push(...circleSegHits(g.c, g.r, a, b).filter((q) => onRing(g, q)))
+  for (let i = 0; i < rings.length; i++) for (let j = i + 1; j < rings.length; j++) hits.push(...ringHits(rings[i], rings[j]).filter((q) => onRing(rings[i], q) && onRing(rings[j], q)))
   let best: SP | null = null, bd = tol
-  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
-    const q = segCross(segs[i][0], segs[i][1], segs[j][0], segs[j][1])
-    if (q && dist(p, q) < bd) { bd = dist(p, q); best = { p: q, l: 'intersect' } }
-  }
+  for (const q of hits) if (dist(p, q) < bd) { bd = dist(p, q); best = { p: q, l: 'intersect' } }
   return best
+}
+/** The 0, 1 or 2 points where two circles cross. */
+function ringHits(A: { c: Pt; r: number }, B: { c: Pt; r: number }): Pt[] {
+  const d = dist(A.c, B.c)
+  if (d < 1e-9 || d > A.r + B.r + 1e-9 || d < Math.abs(A.r - B.r) - 1e-9) return []
+  const a = (A.r * A.r - B.r * B.r + d * d) / (2 * d), h = Math.sqrt(Math.max(0, A.r * A.r - a * a))
+  const ux = (B.c.x - A.c.x) / d, uy = (B.c.y - A.c.y) / d, mx = A.c.x + ux * a, my = A.c.y + uy * a
+  return h < 1e-9 ? [{ x: mx, y: my }] : [{ x: mx - uy * h, y: my + ux * h }, { x: mx + uy * h, y: my - ux * h }]
 }
 /** Arc, third click: the end snaps to where the radius circle crosses an edge or guide, then the sweep follows the mouse round. */
 function arcFollow(raw: Pt) {
@@ -451,7 +468,7 @@ function updateDwell(raw: Pt) {
     const d = shapeDist(s, raw)
     if (d < bd) { bd = d; idx = i }
   })
-  if (idx >= 0 && busy() && idx !== reveal) { clearTimeout(dwellTimer); dwellIdx = idx; reveal = idx; return } // mid-operation: show at once
+  if (idx >= 0 && (busy() || tool === 'dim' || tool === 'tape') && idx !== reveal) { clearTimeout(dwellTimer); dwellIdx = idx; reveal = idx; return } // mid-operation: show at once
   if (idx === dwellIdx) return
   dwellIdx = idx
   clearTimeout(dwellTimer)
@@ -459,7 +476,9 @@ function updateDwell(raw: Pt) {
 }
 function pick(p: Pt, only?: Shape['t']) {
   let best = -1, bd = 7 / view.s
-  shapes.forEach((s, i) => { if ((only && s.t !== only) || !isVisible(s) || isLocked(s) || (openGroup && s.g !== openGroup)) return; const d = shapeDist(s, p); if (d < bd) { bd = d; best = i } })
+  const eraser = tool === 'eraser'
+  shapes.forEach((s, i) => { if ((only && s.t !== only) || !isVisible(s) || isLocked(s) || (openGroup && s.g !== openGroup) || (eraser && s.fo)) return; const d = shapeDist(s, p); if (d < bd) { bd = d; best = i } })
+  if (best < 0 && eraser) best = shapes.findIndex((s) => s.fo && isVisible(s) && !isLocked(s) && pointInside(s, p)) // lines first; colour only when no line is under the eraser
   return best
 }
 function guideAt(p: Pt): [Pt, Pt] | null {
@@ -491,7 +510,7 @@ function commitEdit(fn: () => void) {
 function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); shapes = JSON.parse(undoStack.pop()!); setSel([]); reveal = -1; cancel(); refresh() }
 function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); shapes = JSON.parse(redoStack.pop()!); setSel([]); reveal = -1; cancel(); refresh() }
 function cancel() {
-  start = null; dimB = null; filletIdx = -1; moveSet = []; offsetIdx = -1; marquee = null; apts = []; penNodes = []; penDrag = false; free = null; nodeDrag = null; segDrag = null; nodeSel = -1; tapeEdge = null; tapeHover = null; arcSweep = 0; arcEnd = null; radialIdx = -1; touched = []; refEdges = []; infer = []
+  start = null; dimB = null; dimEnd = null; filletIdx = -1; fcor = null; moveSet = []; offsetIdx = -1; marquee = null; apts = []; penNodes = []; penDrag = false; free = null; nodeDrag = null; segDrag = null; nodeSel = -1; tapeEdge = null; tapeHover = null; arcSweep = 0; arcEnd = null; radialIdx = -1; touched = []; refEdges = []; infer = []
   prot = []; protRes = null; tapeRes = null; check = null; typed = ''; typedAng = ''; angMode = false; hideTextBox()
 }
 
@@ -510,10 +529,63 @@ function moveVec(): { dx: number; dy: number } {
   return { dx, dy }
 }
 let textSize = 6 // height for new text / dimension labels; follows the last size you typed in the properties
-let radialIdx = -1 // radius / diameter label: the circle or arc picked
+let radialIdx = -1 // radius / diameter arrow: the circle or arc picked
+const isRadial = () => tool === 'radial' || tool === 'radialR' // Ø arrow / R arrow
 let arcSweep = 0, arcLastAng = 0 // arc tool: signed sweep, followed as the mouse goes round (either way, up to a full circle)
 let arcEnd: Pt | null = null
 let fcorner: Pt = { x: 0, y: 0 }
+/**
+ * The corner under p, if any: two loose lines that end at the same point, or a plain corner of a rectangle / polygon / polyline / path.
+ * With three or more lines at one point it takes the pair whose wedge holds the cursor.
+ */
+function findCorner(p: Pt): NonNullable<typeof fcor> | null {
+  let best: NonNullable<typeof fcor> | null = null, bd = 12 / view.s
+  const usable = (s: Shape) => isVisible(s) && !isLocked(s) && !(openGroup && s.g !== openGroup) && !s.fo
+  const cr = (a: Pt, b: Pt) => a.x * b.y - a.y * b.x, sub = (a: Pt, b: Pt) => ({ x: a.x - b.x, y: a.y - b.y })
+  type End = { i: number; v: Pt; o: Pt; end: 'a' | 'b' }
+  const ends: End[] = shapes.flatMap((s, i) => (s.t === 'line' && usable(s) ? [{ i, v: s.a, o: s.b, end: 'a' as const }, { i, v: s.b, o: s.a, end: 'b' as const }] : []))
+  for (const e of ends) {
+    if (dist(e.v, p) >= bd) continue
+    const here = ends.filter((q) => dist(q.v, e.v) < 1e-3), w = sub(p, e.v)
+    let pair: [End, End] | null = null
+    for (const x of here) for (const y of here) {
+      if (x.i >= y.i || !cornerFillet(x.o, e.v, y.o, Infinity)) continue
+      const ua = sub(x.o, e.v), ub = sub(y.o, e.v), s = Math.sign(cr(ua, ub)), holds = s * cr(ua, w) >= 0 && s * cr(w, ub) >= 0
+      if (!pair || holds) pair = [x, y]
+      if (holds) break
+    }
+    if (!pair) continue
+    const [x, y] = pair, v = e.v
+    bd = dist(v, p)
+    best = {
+      v, sel: [x.i, y.i],
+      make: (r) => {
+        const f = cornerFillet(x.o, v, y.o, r)
+        if (!f) return null
+        const set: [number, Shape][] = [], del: number[] = []
+        for (const [q, t] of [[x, f.t0], [y, f.t1]] as const) { // a line the arc swallows completely goes away
+          const ln = shapes[q.i] as Extract<Shape, { t: 'line' }>
+          if (dist(q.o, t) < 1e-6) del.push(q.i)
+          else set.push([q.i, q.end === 'a' ? { ...ln, a: t } : { ...ln, b: t }])
+        }
+        return { r: f.r, set, del, add: [filletArc(f, shapes[x.i])] }
+      },
+    }
+  }
+  shapes.forEach((s, i) => {
+    if ((s.t !== 'rect' && s.t !== 'poly' && s.t !== 'pl' && s.t !== 'bz') || !usable(s) || (s.t === 'pl' && s.holes?.length)) return
+    const z = toBz(s)
+    z?.nodes.forEach((n, k) => {
+      const d = dist(n.p, p)
+      if (d >= bd || !filletNode(z, k, Infinity)) return
+      bd = d
+      best = { v: n.p, sel: [i], make: (r) => { const o = filletNode(z, k, r); return o && { r: o.r, set: [[i, o.s]], del: [], add: [] } } }
+    })
+  })
+  return best
+}
+const filletR = () => { const n = nums(); return Math.max(0, n.length > 0 && isFinite(n[0]) ? n[0] : fcor ? dist(cur, fcor.v) : 0) }
+const filletFix = () => (fcor ? fcor.make(filletR()) : null)
 function offsetSigned(s: Shape, k: number): Shape | null {
   // k > 0 pulls the edge inward, k < 0 pushes it outward
   if (s.t === 'rect') {
@@ -536,7 +608,7 @@ function previewShape(): Shape | null {
   if (tool === 'place') return placeDef ? { t: 'inst', def: placeDef, x: cur.x, y: cur.y } : null
   if (tool === 'fillet') {
     const s = shapes[filletIdx]
-    if (!s || s.t !== 'rect') return null
+    if (fcor || !s || s.t !== 'rect') return null // one corner: drawn from fcor in draw()
     const lim = Math.min(s.w, s.h) / 2
     let r = has ? n[0] : Math.min(Math.max(Math.abs(cur.x - fcorner.x), Math.abs(cur.y - fcorner.y)), lim)
     r = Math.max(0, Math.min(r, lim))
@@ -557,21 +629,18 @@ function previewShape(): Shape | null {
     offsetMag = mag
     return offsetSigned(s, contains(s, cur) ? mag : -mag)
   }
-  if (tool === 'radial') {
+  if (isRadial()) { // an arrow that points at the circle, with the size (Ø or R) at its tail; the tail follows the cursor
     const s = shapes[radialIdx]
     if (!s || (s.t !== 'circle' && s.t !== 'arc')) return null
-    const { c, r } = s, dx = cur.x - c.x, dy = cur.y - c.y
-    const diameter = (s.t === 'circle') !== shift // circles read as diameter, arcs as radius; Shift swaps
-    // an ordinary dimension that sits beside the shape: above / below it for a horizontal one, left / right for a vertical one
-    const horiz = Math.abs(dy) >= Math.abs(dx), sg = (horiz ? dx : dy) >= 0 ? 1 : -1
-    if (diameter) {
-      return horiz
-        ? { t: 'dim', kind: 'diam', a: { x: c.x - r, y: c.y }, b: { x: c.x + r, y: c.y }, off: dy, size: textSize }
-        : { t: 'dim', kind: 'diam', a: { x: c.x, y: c.y - r }, b: { x: c.x, y: c.y + r }, off: -dx, size: textSize }
+    const { c, r } = s
+    let ang = Math.atan2(cur.y - c.y, cur.x - c.x)
+    if (s.t === 'arc' && !inArc(s, ang)) { // an arc only has a surface between its ends: aim at the nearer end
+      const gap = (a: number) => Math.abs(Math.atan2(Math.sin(ang - a), Math.cos(ang - a)))
+      ang = gap(s.a0) <= gap(s.a1) ? s.a0 : s.a1
     }
-    return horiz
-      ? { t: 'dim', kind: 'rad', a: c, b: { x: c.x + sg * r, y: c.y }, off: sg * dy, size: textSize }
-      : { t: 'dim', kind: 'rad', a: c, b: { x: c.x, y: c.y + sg * r }, off: -sg * dx, size: textSize }
+    const ux = Math.cos(ang), uy = Math.sin(ang), tip = { x: c.x + ux * r, y: c.y + uy * r }, wx = cur.x - tip.x, wy = cur.y - tip.y
+    const diam = tool === 'radial'
+    return { t: 'dim', kind: diam ? 'diam' : 'rad', a: diam ? { x: c.x - ux * r, y: c.y - uy * r } : c, b: tip, off: -uy * wx + ux * wy, tx: Math.max(0, wx * ux + wy * uy), size: textSize }
   }
   if (tool === 'tape') {
     if (!start) return null
@@ -667,10 +736,23 @@ function xfPreview(): Shape[] {
   if (!m) return []
   return moveSet.map((i) => (tool === 'rotate' ? rotateShape(shapes[i], apts[0], m.a) : scaleShape(shapes[i], apts[0], m.k)))
 }
+/** Moving nothing but dimensions slides the dimension itself (line distance + label place); the measured points stay. Anything else, or Ctrl = copy, moves whole. */
+const labelOnly = (ix: number[]) => !ctrl && ix.length > 0 && ix.every((i) => shapes[i].t === 'dim')
+const moved = (s: Shape, dx: number, dy: number, label: boolean) => (label && s.t === 'dim' ? dimSlide(s, dx, dy) : translate(s, dx, dy))
+const isLinDim = (s: Shape | undefined): s is Dim => !!s && s.t === 'dim' && s.kind !== 'diam' && s.kind !== 'rad'
+/** The measured end of the single selected linear dimension under the cursor point, if any. */
+function dimHandle(p: Pt): { i: number; end: 'a' | 'b' } | null {
+  const s = shapes[sel]
+  if (selSet.size !== 1 || !isLinDim(s)) return null
+  const tol = 9 / view.s
+  const da = dist(p, s.a), db = dist(p, s.b)
+  return Math.min(da, db) > tol ? null : { i: sel, end: da <= db ? 'a' : 'b' }
+}
 function movePreview(): Shape[] {
   if (!start) return []
-  const { dx, dy } = moveVec()
-  return moveSet.map((i) => translate(shapes[i], dx, dy))
+  if (dimEnd) return [{ ...(shapes[moveSet[0]] as Dim), [dimEnd]: cur }]
+  const { dx, dy } = moveVec(), label = labelOnly(moveSet)
+  return moveSet.map((i) => moved(shapes[i], dx, dy, label))
 }
 function isEmpty(s: Shape) {
   return s.t === 'line' ? dist(s.a, s.b) < 1e-6 : s.t === 'rect' ? s.w < 1e-6 || s.h < 1e-6
@@ -702,14 +784,30 @@ function commit() {
     commitEdit(() => shapes.push(tagged(a)))
     setSel([shapes.length - 1]); apts = []; typed = ''; return
   }
+  if (tool === 'move' && dimEnd) {
+    const i = moveSet[0], e = dimEnd
+    commitEdit(() => (shapes[i] = { ...(shapes[i] as Dim), [e]: cur }))
+    start = null; dimEnd = null; moveSet = []; return
+  }
   if (tool === 'move') {
     const { dx, dy } = moveVec(), ix = moveSet
     if (ctrl) { // Ctrl = leave the original and drop a copy
       const add = cloneGroups(ix.map((i) => translate(shapes[i], dx, dy)))
       commitEdit(() => shapes.push(...add))
       setSel(add.map((_, k) => shapes.length - add.length + k))
-    } else commitEdit(() => ix.forEach((i) => (shapes[i] = translate(shapes[i], dx, dy))))
+    } else { const label = labelOnly(ix); commitEdit(() => ix.forEach((i) => (shapes[i] = moved(shapes[i], dx, dy, label)))) }
     start = null; moveSet = []; typed = ''; return
+  }
+  if (tool === 'fillet' && fcor) { // one corner
+    const fx = filletFix()
+    if (!fx) return
+    commitEdit(() => {
+      fx.set.forEach(([i, s]) => (shapes[i] = s))
+      shapes.push(...fx.add)
+      if (fx.del.length) shapes = shapes.filter((_, i) => !fx.del.includes(i))
+      setSel([])
+    })
+    filletIdx = -1; fcor = null; typed = ''; return
   }
   const pv = previewShape()
   if (!pv) return
@@ -717,7 +815,7 @@ function commit() {
   if (tool === 'fillet') { commitEdit(() => (shapes[filletIdx] = pv)); filletIdx = -1; typed = ''; return }
   if (tool === 'offset') { commitEdit(() => shapes.push(tagged(pv))); offsetIdx = -1; typed = ''; return }
   if (tool === 'tape') { commitEdit(() => shapes.push(pv)); start = null; tapeEdge = null; typed = ''; return }
-  if (tool === 'radial') { commitEdit(() => shapes.push(tagged(pv))); radialIdx = -1; return }
+  if (isRadial()) { commitEdit(() => shapes.push(tagged(pv))); radialIdx = -1; return }
   if (tool === 'dim') { if (dimB && pv.t === 'dim') { commitEdit(() => shapes.push(tagged(pv))); start = dimB = null } return }
   if (isEmpty(pv)) return
   commitEdit(() => { shapes.push(tagged(pv)); if (tool === 'line') shapes = weldLast(shapes) })
@@ -753,8 +851,8 @@ function readColors() {
 const label = (mm: number) => fmt(mm)
 /** What leaves the app: components expanded, hidden layers and sheet frames dropped, kerf applied if the user turned it on. */
 const outShapes = (): Shape[] => {
-  const l = flat(shapes).filter((s) => !(s.t === 'rect' && s.sheet) && !(laser.on && s.fo))
-  return laser.on ? kerfApply(l, laser) : l
+  const l = flat(shapes).filter((s) => !(s.t === 'rect' && s.sheet))
+  return laser.on ? hatchFills(kerfApply(l, laser), laser.fillGap) : l
 }
 /** Pieces that can go on separate pages: each group, each component copy, and everything else together. */
 function outUnits(): Unit[] {
@@ -769,7 +867,7 @@ function outUnits(): Unit[] {
     } else parts[0].shapes.push(s)
   }
   parts.push(...groups.values())
-  const all = parts.flatMap((u) => u.shapes), done = laser.on ? kerfApply(all, laser) : all
+  const all = parts.flatMap((u) => u.shapes), done = laser.on ? hatchFills(kerfApply(all, laser), laser.fillGap) : all
   let k = 0
   return parts.map((u) => ({ ...u, shapes: done.slice(k, (k += u.shapes.length)) })).filter((u) => u.shapes.length || parts.length === 1)
 }
@@ -899,7 +997,7 @@ function draw() {
     stroke(s, color, on ? 2.25 : s.t === 'guide' ? 1 : 1.5)
   }
   shapes.forEach((s, i) => s.t === 'image' && paint(s, i)) // underlay first
-  for (const fo of [false, true]) for (const s of shapes) if (isVisible(s) && !!s.fo === fo) drawShape(ctx, s, view, { color: col.shape, w: 1, label, fillOnly: true, paper: col.paper })
+  for (const fo of [false, true]) for (const s of shapes) if (isVisible(s) && !!s.fo === fo) drawShape(ctx, s, view, { color: ACI[tagOf(s).color] || col.shape, w: 1, label, fillOnly: true, paper: col.paper })
   skipFill = true
   shapes.forEach((s, i) => s.t !== 'image' && paint(s, i))
   skipFill = false
@@ -921,6 +1019,10 @@ function draw() {
   }
   const pv = previewShape()
   if (pv) stroke(pv, pv.t === 'guide' ? col.guide : col.accent, 1.5, tool === 'move' || tool === 'fillet' ? [] : [6, 4])
+  if (tool === 'fillet') { // the corner under the cursor, then the rounded result for the radius
+    if (!fcor) { const c = shift ? null : findCorner(cur); if (c) marker(c.v, 'endpoint') }
+    else { const fx = filletFix(); fx?.set.forEach(([, s]) => stroke(s, col.accent, 1.5)); fx?.add.forEach((s) => stroke(s, col.accent, 2)) }
+  }
   if (tool === 'tape' && !start && tapeHover) stroke({ t: 'line', a: tapeHover[0], b: tapeHover[1] }, col.accent, 2.5)
   if (tapeRes) {
     stroke({ t: 'line', a: tapeRes[0], b: tapeRes[1] }, col.accent, 1.5, [2, 4])
@@ -970,6 +1072,7 @@ function draw() {
     ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)); ctx.setLineDash([])
   }
   if (reveal >= 0) revealPoints(reveal).forEach((q) => marker(q.p, q.l))
+  if (tool === 'move' && !start && selSet.size === 1) { const s = shapes[sel]; if (isLinDim(s)) { marker(s.a, 'endpoint'); marker(s.b, 'endpoint') } } // the ends you can drag
   if (snapHit && !['select', 'eraser', 'offset'].includes(tool)) {
     marker(snapHit.p, snapHit.l)
     tag(tr(snapHit.l), sx(snapHit.p.x) + 12, sy(snapHit.p.y) - 12)
@@ -995,6 +1098,7 @@ function vcb(): string {
     return prot.length === 2 ? `${+protAngle(prot[0], prot[1], cur).toFixed(2)}°` : ''
   }
   if (tool === 'tape' && !start && tapeRes) return fmt(dist(tapeRes[0], tapeRes[1]))
+  if (tool === 'fillet' && fcor) return typed ? typed + '▏' : fmt(filletFix()?.r ?? 0)
   if ((tool === 'offset' && offsetIdx >= 0) || (tool === 'tape' && tapeEdge)) { previewShape(); return typed ? typed + '▏' : fmt(offsetMag) }
   const pv = previewShape()
   if (tool === 'line' && pv && pv.t === 'line') {
@@ -1050,19 +1154,21 @@ const ICONS: Record<ToolBtn, string> = {
   text: '<path d="M5 5h10M10 5v10M8 15h4"/>',
   bucket: '<path d="M4 11l6-6 6 6-5.5 5.5a1.4 1.4 0 01-2 0z"/><path d="M4 11h12"/><path d="M9 5.5V4a1.5 1.5 0 013 0"/><path d="M17 13.5c1 1.5 1.5 2.3 1.5 3a1.5 1.5 0 01-3 0c0-.7.5-1.5 1.5-3z"/>',
   stext: '<path d="M3 15V6.5a2.5 2.5 0 015 0V15M3 11h5"/><path d="M13 6v9M13 9.5c0-1.5 1-2.5 2.5-2.5S17.5 8 17.5 9.5V15" />',
-  radial: '<circle cx="9" cy="11" r="6"/><path d="M9 11l4.2-4.2M13.2 6.8l.2 2.4M13.2 6.8l-2.4-.2"/><path d="M15 4h3"/>',
+  radial: '<circle cx="9" cy="11" r="6"/><path d="M4.8 15.2L13.2 6.8M13.2 6.8l.2 2.4M13.2 6.8l-2.4-.2"/><path d="M15 4h3"/>',
+  radialR: '<circle cx="9" cy="11" r="6"/><path d="M9 11l4.2-4.2M13.2 6.8l.2 2.4M13.2 6.8l-2.4-.2"/><path d="M15 4h3"/>',
   leader: '<path d="M3 16l5-5M3 16l.5-3M3 16l3-.5"/><path d="M10 4h7M13.5 4v5"/>',
 }
 const ACT_ICONS = {
   flipH: '<path d="M10 2.5v15" stroke-dasharray="2 2"/><path d="M8 5L3 15h5z"/><path d="M12 5l5 10h-5z"/>',
   flipV: '<path d="M2.5 10h15" stroke-dasharray="2 2"/><path d="M5 8L15 3v5z"/><path d="M5 12l10 5v-5z"/>',
 }
-const KEYS: Record<ToolBtn, string> = { select: 'V', eraser: 'E', line: 'L', rect: 'R', circle: 'C', arc: 'A', arc2: '', arc3: '', poly: 'P', offset: 'O', fillet: 'F', move: 'M', rotate: 'Q', scale: 'S', reflect: 'I', tape: 'T', protractor: 'G', dim: 'D', text: 'X', leader: 'K', pen: 'B', penline: '', pencil: 'H', node: 'N', bucket: 'U', stext: 'W', radial: 'J' }
+const KEYS: Record<ToolBtn, string> = { select: 'V', eraser: 'E', line: 'L', rect: 'R', circle: 'C', arc: 'A', arc2: '', arc3: '', poly: 'P', offset: 'O', fillet: 'F', move: 'M', rotate: 'Q', scale: 'S', reflect: 'I', tape: 'T', protractor: 'G', dim: 'D', text: 'X', leader: 'K', pen: 'B', penline: '', pencil: 'H', node: 'N', bucket: 'U', stext: 'W', radial: 'J', radialR: '' }
 const ORDER: (ToolBtn | 'flipH' | 'flipV' | '|')[] = ['select', 'eraser', '|', 'line', 'rect', 'circle', 'poly', '|', 'move', 'rotate', 'scale', 'reflect', 'flipH', 'flipV', 'offset', 'fillet', '|', 'tape', 'protractor', 'dim', 'radial', 'text', 'leader', '|', 'pen', 'node', 'bucket', '|', 'stext']
 const CIRCLE_GROUP: ToolBtn[] = ['circle', 'arc', 'arc2', 'arc3'] // the circle button opens a small menu with the arcs
 const PEN_GROUP: ToolBtn[] = ['pen', 'penline', 'pencil'] // curve pen / straight pen / freehand pencil
-const GROUPS: Record<string, ToolBtn[]> = { circle: CIRCLE_GROUP, pen: PEN_GROUP }
-const groupCur: Record<string, ToolBtn> = { circle: 'circle', pen: 'pen' }
+const RADIAL_GROUP: ToolBtn[] = ['radial', 'radialR'] // diameter arrow / radius arrow
+const GROUPS: Record<string, ToolBtn[]> = { circle: CIRCLE_GROUP, pen: PEN_GROUP, radial: RADIAL_GROUP }
+const groupCur: Record<string, ToolBtn> = { circle: 'circle', pen: 'pen', radial: 'radial' }
 function buildTools() {
   const nav = $('tools')
   for (const [k, g] of Object.entries(GROUPS)) if (g.includes(tool as ToolBtn)) groupCur[k] = tool as ToolBtn
@@ -1168,7 +1274,7 @@ function hint() {
     tool === 'dim' ? (dimB ? 2 : start ? 1 : 0)
     : tool === 'fillet' ? (filletIdx >= 0 ? 1 : 0)
     : tool === 'offset' ? (offsetIdx >= 0 ? 1 : 0)
-    : tool === 'radial' ? (radialIdx >= 0 ? 1 : 0)
+    : isRadial() ? (radialIdx >= 0 ? 1 : 0)
     : tool === 'protractor' ? prot.length
     : tool === 'tape' ? (tapeEdge ? 2 : start ? 1 : 0)
     : ['arc', 'arc2', 'arc3', 'rotate', 'scale', 'reflect'].includes(tool) ? apts.length
@@ -1183,9 +1289,10 @@ type MI = { k?: Key; run?: () => void; hint?: string; sep?: true; panel?: string
 const MENUS: { k: Key; items: MI[] }[] = [
   { k: 'mFile', items: [
     { k: 'new', run: newDoc }, { k: 'open', run: () => chooseFile('open'), hint: 'Ctrl+O' }, { k: 'importf', run: () => chooseFile('import') }, { sep: true },
-    { k: 'save', run: () => void saveProject(), hint: 'Ctrl+S' }, { sep: true },
-    { k: 'exDxf', run: () => exportText(toDxf(outShapes()), 'drawing.dxf', 'application/dxf') },
-    { k: 'exSvg', run: () => exportText(toSvg(outShapes(), label, outColor() ?? undefined), 'drawing.svg', 'image/svg+xml') },
+    { k: 'save', run: () => void saveProject(), hint: 'Ctrl+S' }, { k: 'saveAs', run: () => void saveProject(true), hint: 'Ctrl+Shift+S' }, { sep: true },
+    { k: 'exDxf', run: () => exportText(toDxf(outShapes().filter((s) => !s.fo)), 'drawing.dxf', 'application/dxf') },
+    { k: 'exGcode', run: () => openJob() },
+    { k: 'exSvg', run: () => openSvg() },
     { k: 'exPng', run: () => (shapes.length ? $<HTMLDialogElement>('pngd').showModal() : toast(tr('nothing'))) },
     { k: 'exPdf', run: () => (shapes.length ? page.open() : toast(tr('nothing'))), hint: 'Ctrl+P' },
   ] },
@@ -1268,7 +1375,7 @@ function buildProps() {
   if (!s) { props.innerHTML = `<p class="empty">${tr('empty')}</p>`; return }
   const fillRow = fillable(s) ? `<label>${tr('fillL')}<span class="fillrow"><input type="color" data-f="fillc" value="${/^#[0-9a-f]{6}$/i.test(s.fill ?? '') ? s.fill : '#1e88e5'}"><button class="btn" data-f="fillx">${tr('noFill')}</button></span></label>` : ''
   const inkRow = s.t === 'text' || s.t === 'dim' ? `<label>${tr('colorL')}<span class="fillrow"><input type="color" data-f="inkc" value="${/^#[0-9a-f]{6}$/i.test(s.color ?? '') ? s.color : '#222222'}"><button class="btn" data-f="inkx">${tr('colorAuto')}</button></span></label>` : ''
-  const tagSel = `<label>${tr('tagL')}<select data-f="tag">${tags.map((t) => `<option value="${t.id}"${(s.tag ?? '0') === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
+  const tagSel = `<label>${tr('tagL')}<select data-f="tag">${tags.map((t) => `<option value="${t.id}"${tagOf(s).id === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
   let h = ''
   if (selSet.size > 1) { h = `<p class="note">${selSet.size} ${tr('nSel')}</p>` + fillRow + tagSel; wireProps(); return }
   if (s.t === 'line') {
@@ -1279,7 +1386,7 @@ function buildProps() {
   else if (s.t === 'arc') h += field('radius', 'r', s.r) + `<label>${tr('startAng')}<input data-f="a0" value="${+deg(s.a0).toFixed(3)}"></label><label>${tr('endAng')}<input data-f="a1" value="${+deg(s.a0 + sweepOf(s)).toFixed(3)}"></label>`
   else if (s.t === 'poly') h += field('flat', 'flat', s.ap * 2) + `<label>${tr('sides')}<input data-f="n" value="${s.n}" inputmode="numeric"></label>`
   else if (s.t === 'text') h += inkRow + `<label>${tr('content')}<input data-f="s" value="${s.s.replace(/"/g, '&quot;')}"></label>` + field('size', 'size', s.size)
-  else if (s.t === 'dim') h += inkRow + field('offsetf', 'off', s.off) + field('size', 'size', s.size)
+  else if (s.t === 'dim') h += inkRow + ((s.kind === 'diam' || s.kind === 'rad') ? `<label>${tr('dimAsL')}<select data-f="dkind"><option value="diam"${s.kind === 'diam' ? ' selected' : ''}>${tr('diameter')} (Ø)</option><option value="rad"${s.kind === 'rad' ? ' selected' : ''}>${tr('radius')} (R)</option></select></label>` : '') + field('offsetf', 'off', s.off) + field('size', 'size', s.size)
   else if (s.t === 'pl') h += `<p class="note">${tr('vertices')}: ${s.pts.length} · ${s.closed ? tr('closedL') : tr('openL')}</p>`
   else if (s.t === 'bz') h += `<p class="note">${tr('nodesL')}: ${s.nodes.length} · ${s.closed ? tr('closedL') : tr('openL')}</p>`
   else if (s.t === 'guide') h += `<p class="note">${tr('guideL')}</p>`
@@ -1306,6 +1413,10 @@ function applyField(f: string, raw: string) {
   if (f === 'inkc' || f === 'inkx') {
     const ix = [...selSet].filter((i) => shapes[i].t === 'text' || shapes[i].t === 'dim')
     return commitEdit(() => ix.forEach((i) => { const q = shapes[i] as Shape & { color?: string }; if (f === 'inkx') delete q.color; else q.color = raw }))
+  }
+  if (f === 'dkind') { // a radius / diameter dimension shown the other way
+    const ix = [...selSet].filter((i) => shapes[i].t === 'dim')
+    return commitEdit(() => ix.forEach((i) => (shapes[i] = dimAs(shapes[i] as Dim, raw as 'diam' | 'rad'))))
   }
   if (f === 'tag') {
     const ix = [...selSet]
@@ -1364,35 +1475,55 @@ function toast(msg: string) {
   el.textContent = msg; el.hidden = false
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (el.hidden = true), 6000)
 }
-function saveBlob(b: Blob, name: string) {
+async function saveBlob(b: Blob, name: string) { // asks where to save when the browser engine can; otherwise it lands in Downloads
+  const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<FileSystemFileHandle> }
+  const ext = name.split('.').pop() ?? ''
+  if (w.showSaveFilePicker) {
+    try {
+      const h = await w.showSaveFilePicker({ suggestedName: name, types: [{ description: ext.toUpperCase(), accept: { [b.type || 'application/octet-stream']: ['.' + ext] } }] })
+      const ws = await h.createWritable(); await ws.write(b); await ws.close()
+      return toast(`${tr('saved')}: ${h.name}`)
+    } catch (e) { if ((e as Error).name === 'AbortError') return }
+  }
   const a = document.createElement('a')
   a.href = URL.createObjectURL(b); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 const exportText = (text: string, name: string, type: string) => (shapes.length ? saveBlob(new Blob([text], { type }), name) : toast(tr('nothing')))
-async function saveProject() {
+let fileHandle: FileSystemFileHandle | null = null // the .sketchcad this drawing was opened from / last saved to: plain Save writes straight back to it
+async function saveProject(as = false) {
   const blob = new Blob([toProject(shapes, unit, laser)], { type: 'application/json' })
   const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<FileSystemFileHandle> }
   if (w.showSaveFilePicker) {
     try {
-      const h = await w.showSaveFilePicker({ suggestedName: 'drawing.sketchcad', types: [{ description: 'SketchCAD', accept: { 'application/json': ['.sketchcad'] } }] })
+      const h = !as && fileHandle ? fileHandle : await w.showSaveFilePicker({ suggestedName: fileHandle?.name ?? 'drawing.sketchcad', types: [{ description: 'SketchCAD', accept: { 'application/json': ['.sketchcad'] } }] })
       const ws = await h.createWritable(); await ws.write(blob); await ws.close()
-      markClean(); return toast(`${tr('saved')}: ${h.name}`)
+      fileHandle = h; markClean(); return toast(`${tr('saved')}: ${h.name}`)
     } catch (e) { if ((e as Error).name === 'AbortError') return }
   }
   saveBlob(blob, 'drawing.sketchcad'); markClean(); toast(tr('saved'))
 }
 function deleteSel() { if (selSet.size) { const del = selSet; commitEdit(() => (shapes = shapes.filter((_, i) => !del.has(i)))); setSel([]); refresh() } }
 function clearGuides() { if (shapes.some((s) => s.t === 'guide')) commitEdit(() => (shapes = shapes.filter((s) => s.t !== 'guide'))) }
-function newDoc() { cancel(); commitEdit(() => { shapes = [] }); setSel([]); markClean(); refresh() }
+function newDoc() { cancel(); commitEdit(() => { shapes = [] }); setSel([]); fileHandle = null; markClean(); refresh() }
 const fileIn = $<HTMLInputElement>('file')
 let fileMode: 'open' | 'import' = 'open'
-function chooseFile(mode: 'open' | 'import') {
+async function chooseFile(mode: 'open' | 'import') {
+  const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<FileSystemFileHandle[]> }
+  if (mode === 'open' && w.showOpenFilePicker) { // the picker hands back the file itself, so Save can later write to it
+    try {
+      const [h] = await w.showOpenFilePicker({ types: [{ description: 'SketchCAD / DXF / SVG', accept: { 'application/octet-stream': ['.sketchcad', '.json', '.dxf', '.svg', '.dwg'] } }] })
+      const f = await h.getFile()
+      await ingest(f, 'open')
+      fileHandle = /\.(sketchcad|json)$/i.test(f.name) ? h : null // a DXF / SVG opened is saved as a new .sketchcad
+      return
+    } catch (e) { if ((e as Error).name === 'AbortError') return }
+  }
   fileMode = mode
   fileIn.accept = mode === 'open' ? '.sketchcad,.json,.dxf,.svg,.dwg' : '.dxf,.svg,.png,.jpg,.jpeg,.webp,.dwg'
   fileIn.value = ''; fileIn.click()
 }
-fileIn.onchange = () => { const f = fileIn.files?.[0]; if (f) void ingest(f, fileMode) }
+fileIn.onchange = () => { const f = fileIn.files?.[0]; if (f) { if (fileMode === 'open') fileHandle = null; void ingest(f, fileMode) } }
 const readDataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = rej; r.readAsDataURL(f) })
 async function ingest(f: File, mode: 'open' | 'import') {
   const ext = f.name.split('.').pop()!.toLowerCase()
@@ -1402,7 +1533,7 @@ async function ingest(f: File, mode: 'open' | 'import') {
     if (ext === 'sketchcad' || ext === 'json') {
       const p = parseProject(await f.text())
       Object.assign(images, p.images); add = p.shapes
-      if (mode === 'open') { for (const k of Object.keys(defs)) delete defs[k]; tags.splice(0, tags.length, ...p.tags); activeTag = '0' }
+      if (mode === 'open') { for (const k of Object.keys(defs)) delete defs[k]; tags.splice(0, tags.length, ...p.tags); activeTag = tags[0].id }
       else for (const t of p.tags) if (!tags.some((q) => q.id === t.id)) tags.push(t)
       Object.assign(defs, p.defs)
       if (mode === 'open') laser = { ...defaultLaser(), ...p.laser }
@@ -1468,7 +1599,7 @@ function applyErase() {
   }
   setSel([]); hover = -1; reveal = -1; refresh()
 }
-const pickingNow = () => ['select', 'eraser', 'fillet', 'offset', 'bucket'].includes(tool) || (tool === 'radial' && radialIdx < 0) || (tool === 'move' && !start)
+const pickingNow = () => ['select', 'eraser', 'fillet', 'offset', 'bucket'].includes(tool) || (isRadial() && radialIdx < 0) || (tool === 'move' && !start)
 const POINT_SNAPS: SnapKey[] = ['endpoint', 'midpoint', 'center', 'quadrant']
 
 cv.addEventListener('pointermove', (e) => {
@@ -1514,7 +1645,7 @@ cv.addEventListener('pointermove', (e) => {
     inferCur(ref)
   }
   if (snapHit && (POINT_SNAPS.includes(snapHit.l) || snapHit.l === 'intersect')) { const q = snapHit.p; if (!touched.some((t) => dist(t, q) < 1e-6)) touched = [...touched.slice(-5), q] }
-  hover = picking && !(tool === 'offset' && offsetIdx >= 0) ? pick(raw, tool === 'fillet' ? 'rect' : undefined) : -1
+  hover = picking && !(tool === 'offset' && offsetIdx >= 0) && !(tool === 'fillet' && !shift) ? pick(raw, tool === 'fillet' ? 'rect' : undefined) : -1
   tapeHover = tool === 'tape' && !start && !(snapHit && POINT_SNAPS.includes(snapHit.l)) ? edgeAt(raw) : null
   if (erasing) markErase(raw)
   if (!picking) updateDwell(raw)
@@ -1598,7 +1729,7 @@ cv.addEventListener('pointerdown', (e) => {
     setSel([i]); return refresh()
   }
   if (tool === 'eraser') { erasing = true; markErase(p); return }
-  if (tool === 'radial') {
+  if (isRadial()) {
     if (radialIdx >= 0) return commit()
     const i = Math.max(pick(p, 'circle'), pick(p, 'arc'))
     if (i < 0) return
@@ -1614,7 +1745,8 @@ cv.addEventListener('pointerdown', (e) => {
   if (tool === 'bucket') {
     let i = -1
     shapes.forEach((q, k) => { if (fillable(q) && !q.fo && isVisible(q) && !isLocked(q) && (pointInside(q, p) || shapeDist(q, p) < 7 / view.s)) i = k })
-    const area = (q: Pt[]) => Math.abs(q.reduce((a, b, k) => { const c = q[(k + 1) % q.length]; return a + b.x * c.y - c.x * b.y }, 0)) / 2
+    const ring = (q: Pt[]) => q.reduce((a, b, k) => { const c = q[(k + 1) % q.length]; return a + b.x * c.y - c.x * b.y }, 0) / 2 // signed
+    const area = (r: { pts: Pt[]; holes?: Pt[][] }) => Math.abs(ring(r.pts)) - (r.holes ?? []).reduce((a, h) => a + Math.abs(ring(h)), 0)
     const same = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(a, b) + 1e-9
     const fo = shapes.findIndex((q) => q.fo && q.t === 'pl' && pointInside(q, p))
     if (e.shiftKey) {
@@ -1625,16 +1757,21 @@ cv.addEventListener('pointerdown', (e) => {
     const own = i >= 0 ? faceAt([shapes[i]], p) : null
     if (i >= 0 && (!face || !own || same(area(face), area(own)))) return commitEdit(() => (shapes[i].fill = bucketColor)) // nothing cuts it: fill the shape itself
     if (!face) return toast(tr('notClosed'))
-    if (fo >= 0 && same(area(face), area((shapes[fo] as Shape & { t: 'pl' }).pts))) return commitEdit(() => (shapes[fo].fill = bucketColor))
-    commitEdit(() => shapes.push(tagged({ t: 'pl', pts: face, closed: true, fill: bucketColor, fo: true })))
+    if (fo >= 0 && same(area(face), area(shapes[fo] as Shape & { t: 'pl' }))) return commitEdit(() => (shapes[fo].fill = bucketColor))
+    commitEdit(() => shapes.push(tagged({ t: 'pl', pts: face.pts, closed: true, fill: bucketColor, fo: true, ...(face.holes.length ? { holes: face.holes } : {}) })))
     return
   }
   if (tool === 'fillet') {
     if (filletIdx >= 0) return commit()
-    const i = pick(p, 'rect')
-    if (i < 0) return
-    filletIdx = i; setSel([i])
-    fcorner = rectEdges(shapes[i] as Rect).map(([a]) => a).sort((a, b) => dist(a, p) - dist(b, p))[0]
+    const i = shift ? pick(p, 'rect') : -1 // Shift + a rectangle: all four corners at once
+    if (i >= 0) {
+      filletIdx = i; fcor = null; setSel([i])
+      fcorner = rectEdges(shapes[i] as Rect).map(([a]) => a).sort((a, b) => dist(a, p) - dist(b, p))[0]
+      return refresh()
+    }
+    const c = findCorner(p)
+    if (!c) return toast(tr('noCorner'))
+    fcor = c; filletIdx = c.sel[0]; setSel(c.sel)
     return refresh()
   }
   if (tool === 'offset') {
@@ -1645,7 +1782,11 @@ cv.addEventListener('pointerdown', (e) => {
   }
   if (tool === 'move') {
     if (!start) {
-      if (!selSet.size) { const i = pick(p); if (i < 0) return; setSel([i]) }
+      const h = dimHandle(p)
+      if (h) { dimEnd = h.end; moveSet = [h.i]; start = (shapes[h.i] as Dim)[h.end]; return refresh() } // grab a measured end of the selected dimension
+      const i = pick(p)
+      if (i >= 0 && shapes[i].t === 'dim' && !selSet.has(i)) setSel([i]) // clicking a dimension takes that dimension, not whatever was selected before
+      else if (!selSet.size) { if (i < 0) return; setSel([i]) }
       moveSet = [...selSet]; start = snap(p); return refresh()
     }
     return commit()
@@ -1746,7 +1887,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key
   if (e.ctrlKey && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return }
   if (e.ctrlKey && k.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
-  if (e.ctrlKey && k.toLowerCase() === 's') { e.preventDefault(); void saveProject(); return }
+  if (e.ctrlKey && k.toLowerCase() === 's') { e.preventDefault(); void saveProject(e.shiftKey); return }
   if (e.ctrlKey && k.toLowerCase() === 'o') { e.preventDefault(); chooseFile('open'); return }
   if (e.ctrlKey && k.toLowerCase() === 'p') { e.preventDefault(); shapes.length ? page.open() : toast(tr('nothing')); return }
   if (k === 'Control' || k === 'Shift') { draw(); return }
@@ -1927,7 +2068,7 @@ async function autosave() {
 function applyProjectOpen(p: Project) {
   Object.assign(images, p.images)
   for (const k of Object.keys(defs)) delete defs[k]
-  tags.splice(0, tags.length, ...p.tags); activeTag = '0'
+  tags.splice(0, tags.length, ...p.tags); activeTag = tags[0].id
   Object.assign(defs, p.defs)
   laser = { ...defaultLaser(), ...p.laser }
   if (UNIT[p.unit]) { unit = p.unit; $<HTMLSelectElement>('unit').value = unit }
@@ -2026,13 +2167,18 @@ function copySel() {
   if (!selSet.size) return toast(tr('selectFirst'))
   clipboard = [...selSet].map((i) => JSON.parse(JSON.stringify(shapes[i])) as Shape)
 }
-function pasteAt(dx: number, dy: number) {
+function pasteAt(dx: number, dy: number, intoActive = false) {
   if (!clipboard.length) return
-  const add = cloneGroups(clipboard.map((q) => translate(q, dx, dy)))
+  const add = cloneGroups(clipboard.map((q) => translate(q, dx, dy))).map((q) => { // Ctrl+V: whatever layer it was copied from, it lands in the active one
+    if (!intoActive || q.t === 'guide') return q
+    const c = { ...q }
+    if (activeTag === '0') delete c.tag; else c.tag = activeTag
+    return c
+  })
   commitEdit(() => shapes.push(...add)) // component copies keep pointing at the same definition
   setSel(add.map((_, k) => shapes.length - add.length + k)); refresh()
 }
-function paste() { const b = bounds(clipboard, []); if (b) pasteAt(cur.x - b.x0, cur.y - b.y0) }
+function paste() { const b = bounds(clipboard, []); if (b) pasteAt(cur.x - b.x0, cur.y - b.y0, true) }
 function duplicate() { copySel(); if (clipboard.length) pasteAt(10, 10) }
 
 // ---------- selection, groups, components ----------
@@ -2101,8 +2247,8 @@ const COLN = { en: ['Auto', 'Red', 'Yellow', 'Green', 'Cyan', 'Blue', 'Magenta']
 function renderTags(b: HTMLElement) {
   b.innerHTML = tags.map((t) => `<div class="tagrow" data-t="${t.id}">
     <div class="row"><input type="radio" name="activeTag" data-a="act" title="${tr('activeTag')}"${t.id === activeTag ? ' checked' : ''}>
-      <input data-a="name" value="${esc(t.name)}"${t.id === '0' ? ' disabled' : ''}>
-      ${t.id === '0' ? '' : '<button class="btn" data-a="del" title="×">×</button>'}</div>
+      <input data-a="name" value="${esc(t.name)}">
+      ${tags.length > 1 ? '<button class="btn" data-a="del" title="×">×</button>' : ''}</div>
     <div class="row sub"><button class="btn" data-a="eye" title="${tr('visible')}" aria-pressed="${t.visible}">${ico(t.visible ? 'eye' : 'eyeOff')}</button>
       <button class="btn" data-a="lock" title="${tr('locked')}" aria-pressed="${t.locked}">${ico(t.locked ? 'lock' : 'unlock')}</button>
       <span class="sw" style="background:${ACI[t.color] || 'transparent'}"></span>
@@ -2119,8 +2265,9 @@ function renderTags(b: HTMLElement) {
     else if (a === 'eye') t.visible = !t.visible
     else if (a === 'lock') t.locked = !t.locked
     else if (a === 'del') {
+      if (tags.length < 2) return // one layer always stays; its shapes fall back to the first remaining one
       commitEdit(() => { shapes.forEach((s) => { if (s.tag === t.id) delete s.tag }); tags.splice(tags.indexOf(t), 1) })
-      if (activeTag === t.id) activeTag = '0'
+      if (!tags.some((q) => q.id === activeTag)) activeTag = tags[0].id
     } else return
     refresh()
   }
@@ -2162,6 +2309,263 @@ function setPreset(name: string, color: number) {
   if (ix.length) commitEdit(() => ix.forEach((i) => (shapes[i].tag = id)))
   activeTag = id; refresh()
 }
+// materials: the maker's table plus the user's own (saved in the browser database)
+let userMats: Mat[] = []
+let matSel = '', matRow = 0
+void kvGet<Mat[]>('userMaterials').then((l) => { if (l) userMats = l }).catch(() => {})
+const allMats = () => [...MATERIALS, ...userMats]
+/** The chosen material's numbers for cutting (the chosen thickness row) or engraving; null when the maker gives none. */
+function matOp(cut: boolean) {
+  const m = allMats().find((q) => q.name === matSel), c = m?.cut[matRow] ?? m?.cut[0], e = m?.engrave
+  return cut ? (c ? { power: c[2], speed: c[1], passes: c[3] } : null) : e ? { power: e[1], speed: e[0], passes: 1 } : null
+}
+/** Every layer takes the material's numbers for what it does. Runs when the material or thickness changes. */
+function applyMaterial() {
+  for (const t of tags) { const o = matOp(isCut(t)); if (o) t.op = { ...t.op, ...o } }
+  const e = allMats().find((q) => q.name === matSel)?.engrave
+  if (e) laser.fillGap = e[2]
+}
+// SVG export with a layer pick: the machine\'s own screen takes one SVG at a time, so cut and engrave can leave as separate files.
+// Every file uses the whole drawing's frame, so the files line up on the bed.
+const svgD = document.createElement('dialog')
+svgD.className = 'dlg'
+document.body.appendChild(svgD)
+function openSvg() {
+  const l = outShapes(), used = tags.filter((t) => l.some((q) => tagOf(q) === t))
+  if (!used.length) return toast(tr('nothing'))
+  svgD.innerHTML = `<h2>${tr('exSvg')}</h2><p class="note">${tr('svgPick')}</p>
+    ${used.map((t) => `<label class="chk"><input type="checkbox" data-t="${t.id}" checked><span><span class="sw" style="background:${ACI[t.color] || 'var(--ink)'}"></span> ${esc(t.name)}</span></label>`).join('')}
+    <div class="dlgbtns"><button class="btn" data-a="close">${tr('cancelL')}</button><button class="btn primary" data-a="go">${tr('exSvg')}</button></div>`
+  svgD.showModal()
+}
+svgD.addEventListener('click', (e) => {
+  const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
+  if (a === 'close') svgD.close()
+  if (a !== 'go') return
+  const on = [...svgD.querySelectorAll<HTMLInputElement>('[data-t]:checked')].map((i) => i.dataset.t), l = outShapes().filter((q) => on.includes(tagOf(q).id))
+  if (!l.length) return toast(tr('nothing'))
+  const one = on.length === 1 ? tags.find((t) => t.id === on[0])?.name.replace(/[^\w฀-๿-]+/g, '_') : ''
+  svgD.close()
+  exportText(toSvg(l, label, outColor() ?? undefined, bounds(shapes.filter((q) => !(q.t === 'rect' && q.sheet)))), one ? `drawing-${one}.svg` : 'drawing.svg', 'image/svg+xml')
+})
+// ---------- laser job window (slicer style): material, layers, preview, time, then export ----------
+const jobD = document.createElement('dialog')
+jobD.className = 'dlg wide job'
+document.body.appendChild(jobD)
+/** Which part a shape belongs to on the bed: each component copy, each group, the material sheet, or all loose shapes together. */
+const pieceKey = (s: Shape) => s.t === 'guide' || s.t === 'image' ? '' : s.t === 'rect' && s.sheet ? 'sheet' : s.t === 'inst' ? `i:${s.def}:${s.x}:${s.y}` : s.g != null ? 'g' + s.g : 'loose'
+/** The drawing as laid out on the bed: each part shifted by its job offset. The drawing itself is never changed. */
+const pieceCentre = (k: string): Pt => { const b = bounds(flat(shapes.filter((s) => pieceKey(s) === k)), ['guide', 'dim', 'text', 'image']); return b ? { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } : { x: 0, y: 0 } }
+const jobPlaced = () => {
+  const cs = new Map<string, Pt>()
+  return shapes.map((s) => {
+    const k = pieceKey(s), o = laser.layout?.[k]
+    if (!o) return s
+    if (o.r && !cs.has(k)) cs.set(k, pieceCentre(k))
+    return translate(o.r ? rotateShape(s, cs.get(k)!, (o.r * Math.PI) / 180) : s, o.x, o.y)
+  })
+}
+/** Turn the picked part by `deg` about its centre (the sheet never turns). */
+function jobTurn(deg: number, abs = false) {
+  if (!jobSel || jobSel === 'sheet') return
+  const o = ((laser.layout ??= {})[jobSel] ??= { x: 0, y: 0 })
+  o.r = ((((abs ? deg : (o.r ?? 0) + deg) % 360) + 360) % 360)
+  const b = jobPieces().find((q) => q.k === jobSel)?.b, bed = bedBox() // a turn that pokes past the bed edge slides back in
+  if (b) {
+    o.x += b.x0 < bed.x0 ? bed.x0 - b.x0 : b.x1 > bed.x1 ? bed.x1 - b.x1 : 0
+    o.y += b.y0 < bed.y0 ? bed.y0 - b.y0 : b.y1 > bed.y1 ? bed.y1 - b.y1 : 0
+  }
+  renderJob()
+}
+const jobSheet = () => jobPlaced().find((q): q is Rect => q.t === 'rect' && !!q.sheet)
+const jobShapes = () => hatchFills(kerfApply(flat(jobPlaced()).filter((q) => !(q.t === 'rect' && q.sheet)), laser), laser.fillGap).filter((q) => paths(q).length)
+type Piece = { k: string; b: Box; sheet: boolean }
+function jobPieces(): Piece[] {
+  const by = new Map<string, Shape[]>(), placed = jobPlaced()
+  shapes.forEach((s, i) => { const k = pieceKey(s); if (k && isVisible(s)) by.set(k, [...(by.get(k) ?? []), placed[i]]) }) // key from the drawn shape, not the shifted one
+  return [...by].flatMap(([k, l]) => { const b = bounds(flat(l), ['guide', 'dim', 'text', 'image']); return b ? [{ k, b, sheet: k === 'sheet' }] : [] })
+}
+const bedBox = (): Box => ({ x0: laser.bx!, y0: laser.by!, x1: laser.bx! + laser.bedW, y1: laser.by! + laser.bedH })
+const outside = (b: Box, o: Box) => b.x0 < o.x0 - 1e-6 || b.y0 < o.y0 - 1e-6 || b.x1 > o.x1 + 1e-6 || b.y1 > o.y1 + 1e-6
+/** Start over: parts back where they are drawn, bed (0,0) at the sheet's corner or else the lower-left of the work. */
+function bedHere() { laser.layout = {}; const s = jobSheet(), b = bounds(jobShapes()); laser.bx = s?.x ?? b?.x0 ?? 0; laser.by = s?.y ?? b?.y0 ?? 0 }
+let jobV: View = { ox: 0, oy: 0, s: 1 }, jobSel = '', jobDrag: { k: string; at: Pt } | null = null
+function openJob() {
+  if (!jobShapes().length) return toast(tr('nothing'))
+  if (laser.bx == null || laser.by == null) bedHere()
+  jobSel = ''; renderJob(); jobD.showModal()
+}
+/** Canvas only: bed with a 10 mm grid, the toolpaths, the sheet, and a box round the picked part (red when it is off the bed). */
+function drawJob() {
+  const c = jobD.querySelector<HTMLCanvasElement>('#jobcv')
+  if (!c) return
+  const k = c.getContext('2d')!, v = jobV, bed = bedBox(), X = (x: number) => v.ox + x * v.s, Y = (y: number) => v.oy - y * v.s
+  k.fillStyle = col.paper; k.fillRect(0, 0, c.width, c.height)
+  k.lineWidth = 1
+  for (let d = 0; d <= Math.max(laser.bedW, laser.bedH); d += 10) {
+    k.strokeStyle = col['ink-2']; k.globalAlpha = d % 50 ? 0.12 : 0.3; k.beginPath()
+    if (d <= laser.bedW) { k.moveTo(X(bed.x0 + d), Y(bed.y0)); k.lineTo(X(bed.x0 + d), Y(bed.y1)) }
+    if (d <= laser.bedH) { k.moveTo(X(bed.x0), Y(bed.y0 + d)); k.lineTo(X(bed.x1), Y(bed.y0 + d)) }
+    k.stroke()
+  }
+  k.globalAlpha = 1; k.strokeStyle = col.ink; k.lineWidth = 1.5; k.strokeRect(X(bed.x0), Y(bed.y1), laser.bedW * v.s, laser.bedH * v.s)
+  const hc = MACHINE.honeycomb; k.lineWidth = 1; k.setLineDash([6, 4]); k.strokeRect(X(bed.x0), Y(bed.y0 + Math.min(hc, laser.bedH)), Math.min(hc, laser.bedW) * v.s, Math.min(hc, laser.bedH) * v.s); k.setLineDash([]) // ponytail: honeycomb assumed flush with the front-left corner; the maker doesn't say where it sits
+  k.fillStyle = col['ink-2']; k.font = `11px ${FONT}`; k.fillText('0,0', X(bed.x0) + 3, Y(bed.y0) - 4); k.fillText(`${laser.bedW} × ${laser.bedH} mm`, X(bed.x0) + 3, Y(bed.y1) + 13)
+  const sheet = jobSheet()
+  if (sheet) drawShape(k, { ...sheet, sheet: false }, v, { color: col['ink-2'], w: 1, dash: [6, 4], label, exact: true })
+  for (const q of jobShapes()) { const t = tagOf(q); if (!t.op?.skip) drawShape(k, q, v, { color: ACI[t.color] || col.ink, w: 1, label, exact: true }) }
+  if (jobTestOpen) { // where the test grid lands (it ignores the drawing)
+    const T = jobTest(), s = T.size
+    k.strokeStyle = col.accent; k.lineWidth = 1; k.setLineDash([3, 2])
+    for (let r = 0; r < T.rows; r++) for (let c = 0; c < T.cols; c++) k.strokeRect(X(bed.x0 + T.x + c * s * 1.5), Y(bed.y0 + T.y + r * s * 1.5 + s), s * v.s, s * v.s)
+    k.setLineDash([]); k.beginPath(); k.moveTo(X(bed.x0 + T.x - 3), Y(bed.y0 + T.y)); k.lineTo(X(bed.x0 + T.x - 3), Y(bed.y0 + T.y + s)); k.stroke()
+  }
+  for (const p of jobPieces()) {
+    const off = !p.sheet && outside(p.b, bed), picked = p.k === jobSel
+    if (!off && !picked) continue
+    k.strokeStyle = off ? '#e03131' : col.accent; k.lineWidth = 1.5; k.setLineDash(picked ? [] : [4, 3])
+    k.strokeRect(X(p.b.x0) - 3, Y(p.b.y1) - 3, (p.b.x1 - p.b.x0) * v.s + 6, (p.b.y1 - p.b.y0) * v.s + 6); k.setLineDash([])
+    if (picked) { k.fillStyle = k.strokeStyle; k.fillText(`${fmt(p.b.x1 - p.b.x0)} × ${fmt(p.b.y1 - p.b.y0)} ${unit} @ ${fmt(p.b.x0 - bed.x0)}, ${fmt(p.b.y0 - bed.y0)}`, X(p.b.x0) - 3, Y(p.b.y1) - 7) }
+  }
+}
+const airOf = () => (laser.air ? { on: laser.airOnCmd, off: laser.airOffCmd } : undefined)
+// material test grid: starting ranges are wide on purpose, narrow them after the first test
+const testDefaults = (cut: boolean): Test => cut ? { cut, p0: 60, p1: 100, v0: 100, v1: 900, cols: 5, rows: 5, size: 10, passes: 1, x: 10, y: 10 }
+  : { cut, p0: 20, p1: 100, v0: 2000, v1: 20000, cols: 5, rows: 5, size: 10, passes: 1, x: 10, y: 10 }
+const jobTest = () => (laser.test ??= testDefaults(true))
+let jobTestOpen = false, jobMachOpen = false
+function testPanel(num: (a: string, v: number, min: number, step?: number) => string) {
+  const T = jobTest(), rows = Array.from({ length: T.rows }, (_, i) => T.rows - 1 - i) // top row = fastest, as on the bed
+  return `<details${jobTestOpen ? ' open' : ''}><summary data-a="testToggle"><h3 class="sub" style="display:inline">${tr('testT')}</h3></summary>
+    <label>${tr('testMode')}<select data-a="t:cut"><option value="cut"${T.cut ? ' selected' : ''}>${tr('modeCut')}</option><option value="engrave"${T.cut ? '' : ' selected'}>${tr('modeEng')}</option></select></label>
+    <div class="row"><span>${tr('testP')}</span>${num('t:p0', T.p0, 1)}<span>–</span>${num('t:p1', T.p1, 1)}</div>
+    <div class="row"><span>${tr('testV')}</span>${num('t:v0', T.v0, 1)}<span>–</span>${num('t:v1', T.v1, 1)}</div>
+    <div class="row"><span>${tr('testGrid')}</span>${num('t:cols', T.cols, 1)}<span>×</span>${num('t:rows', T.rows, 1)}</div>
+    <div class="row"><span>${tr('testSize')}</span>${num('t:size', T.size, 1)}<span>${tr('passesL')}</span>${num('t:passes', T.passes, 1)}</div>
+    <div class="row"><span>${tr('testPos')}</span>${num('t:x', T.x, 0)}<span>,</span>${num('t:y', T.y, 0)}</div>
+    <table><tr><th>mm/min \\ %</th>${Array.from({ length: T.cols }, (_, c) => `<th>${testCell(T, c, 0).power}</th>`).join('')}</tr>
+    ${rows.map((r) => `<tr><th>${testCell(T, 0, r).speed}</th>${Array.from({ length: T.cols }, () => '<td>□</td>').join('')}</tr>`).join('')}</table>
+    <p class="note">${tr('testHint')}</p>
+    <div class="btnrow"><button class="btn" data-a="testGo">${tr('testGo')}</button></div></details>`
+}
+function renderJob() {
+  const list = jobShapes(), sheet = jobSheet(), bed = bedBox(), g = toGcode(list, laser.smax, { x: bed.x0, y: bed.y0 }, airOf())
+  const used = tags.filter((t) => list.some((q) => tagOf(q) === t)), m = allMats().find((q) => q.name === matSel)
+  const offBed = outside(g.box, bed)
+  const num = (a: string, v: number, min: number, step = 1) => `<input data-a="${a}" type="number" min="${min}" step="${step}" value="${v}">`
+  const out = sheet && outside(g.box, { x0: sheet.x, y0: sheet.y, x1: sheet.x + sheet.w, y1: sheet.y + sheet.h })
+  jobD.innerHTML = `<h2>${tr('jobT')}</h2><div class="pgwrap"><div class="jobset">
+    <label>${tr('matT')}<select data-a="mat"><option value="">—</option>${allMats().map((q) => `<option value="${esc(q.name)}"${q.name === matSel ? ' selected' : ''}>${userMats.includes(q) ? '★ ' : ''}${esc(q.name)}</option>`).join('')}</select></label>
+    ${m?.cut.length ? `<label>${tr('thickL')}<select data-a="matrow">${m.cut.map((c, i) => `<option value="${i}"${i === matRow ? ' selected' : ''}>${c[0] ? c[0] + ' mm · ' : ''}${c[2]}% · ${c[1]} mm/min × ${c[3]}</option>`).join('')}</select></label>` : ''}
+    ${m && !m.cut.length ? `<p class="note warn">${tr('noCutMat')}</p>` : ''}${m && !m.engrave ? `<p class="note warn">${tr('noEngMat')}</p>` : ''}${m && /chloride|pvc/i.test(m.name) ? `<p class="note warn">${tr('pvcWarn')}</p>` : ''}${m && /acrylic/i.test(m.name) ? `<p class="note">${tr('acrylNote')}</p>` : ''}
+    ${m && userMats.includes(m) ? `<div class="btnrow"><button class="btn" data-a="rmMat">${tr('rmMat')}</button></div>` : ''}
+    <h3 class="sub">${tr('layersT')}</h3>
+    <table><tr><th></th><th>${tr('onL')}</th><th></th><th>${tr('powerL')}</th><th>${tr('speedL')}</th><th>${tr('passesL')}</th>${laser.air ? `<th>${tr('airCol')}</th>` : ''}</tr>
+    ${used.map((t) => { const o = t.op ?? defaultOp(isCut(t)); return `<tr><td><span class="sw" style="background:${ACI[t.color] || 'var(--ink)'}"></span> ${esc(t.name)}</td>
+      <td><input type="checkbox" data-a="op:${t.id}:skip"${o.skip ? '' : ' checked'}></td>
+      <td><select data-a="op:${t.id}:mode"><option value="cut"${isCut(t) ? ' selected' : ''}>${tr('modeCut')}</option><option value="engrave"${isCut(t) ? '' : ' selected'}>${tr('modeEng')}</option></select></td>
+      <td>${num(`op:${t.id}:power`, o.power, 0)}</td><td>${num(`op:${t.id}:speed`, o.speed, 1)}</td><td>${num(`op:${t.id}:passes`, o.passes, 1)}</td>${laser.air ? `<td><input type="checkbox" data-a="op:${t.id}:air"${o.air === false ? '' : ' checked'}></td>` : ''}</tr>` }).join('')}</table>
+    <label>${tr('fillGapL')}${num('fillGap', laser.fillGap, 0.02, 0.01)}</label>
+    <label class="chk"><input type="checkbox" data-a="kerfOn"${laser.kerfOn ? ' checked' : ''}><span>${tr('kerfOn')}</span></label>
+    ${laser.kerfOn ? `<label>${tr('kerfMm')}${num('kerf', laser.kerf, 0, 0.05)}</label>` : ''}
+    <div class="row"><input data-a="matName" placeholder="${tr('matName')}"><button class="btn" data-a="saveMat" style="border-color:var(--line)">${tr('saveMat')}</button></div>
+    <h3 class="sub">${tr('bedT')}</h3>
+    <div class="row">${num('bedW', laser.bedW, 10)}<span>×</span>${num('bedH', laser.bedH, 10)}<span>mm</span></div>
+    <div class="btnrow"><button class="btn" data-a="bedHere">${tr('bedHere')}</button></div>
+    ${jobSel && jobSel !== 'sheet' ? `<div class="row"><span>${tr('turnL')}</span><button class="btn" data-a="turnL" title="+90°">↺ 90°</button><button class="btn" data-a="turnR" title="−90°">↻ 90°</button>${num('turn', laser.layout?.[jobSel]?.r ?? 0, -360)}<span>°</span></div>` : `<p class="note">${tr('turnHint')}</p>`}
+    <label>${tr('sMaxL')}${num('smax', laser.smax, 1)}</label>
+    <label class="chk"><input type="checkbox" data-a="air"${laser.air ? ' checked' : ''}><span>${tr('airL')}</span></label>
+    ${laser.air ? `<label>${tr('airOnL')}<input data-a="airOnCmd" value="${esc(laser.airOnCmd)}"></label><label>${tr('airOffL')}<input data-a="airOffCmd" value="${esc(laser.airOffCmd)}"></label><p class="note">${tr('airNote')}</p>` : ''}
+    ${testPanel(num)}
+    <details${jobMachOpen ? ' open' : ''}><summary data-a="machToggle"><h3 class="sub" style="display:inline">${tr('machT')}</h3></summary>
+    <div class="btnrow"><button class="btn" data-a="machSet">${tr('machSet')}</button></div><p class="note">${tr('machInfo')}</p></details>
+    <p class="note">${tr('jobTime')}: ${Math.floor(g.minutes)}:${String(Math.round((g.minutes % 1) * 60)).padStart(2, '0')} · ${tr('jobSize')}: ${fmt(g.box.x1 - g.box.x0)} × ${fmt(g.box.y1 - g.box.y0)} ${unit}</p>
+    ${offBed ? `<p class="note warn">${tr('bedOut')}</p>` : ''}${out ? `<p class="note warn">${tr('bedBig')}</p>` : ''}
+    <p class="note">${tr('jobHint')}</p>
+  </div><canvas id="jobcv" width="640" height="560"></canvas></div>
+  <div class="dlgbtns"><button class="btn" data-a="close">${tr('cancelL')}</button><button class="btn primary" data-a="go"${offBed ? ' disabled' : ''}>${tr('go')}</button></div>`
+  // view: the whole bed plus anything lying off it, so stray parts can be dragged back
+  const c = jobD.querySelector<HTMLCanvasElement>('#jobcv')!, fb = [bed, ...jobPieces().map((p) => p.b)].reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }))
+  const sc = Math.min((c.width - 40) / Math.max(1e-6, fb.x1 - fb.x0), (c.height - 40) / Math.max(1e-6, fb.y1 - fb.y0))
+  jobV = { ox: (c.width - (fb.x1 - fb.x0) * sc) / 2 - fb.x0 * sc, oy: (c.height + (fb.y1 - fb.y0) * sc) / 2 + fb.y0 * sc, s: sc }
+  drawJob()
+}
+// drag a part on the bed: only its job offset changes (saved with the project), never the drawing
+const jobPt = (e: PointerEvent): Pt => { const c = e.target as HTMLCanvasElement, r = c.getBoundingClientRect(), k = c.width / r.width; return { x: ((e.clientX - r.left) * k - jobV.ox) / jobV.s, y: (jobV.oy - (e.clientY - r.top) * k) / jobV.s } }
+jobD.addEventListener('pointerdown', (e) => {
+  if ((e.target as HTMLElement).id !== 'jobcv') return
+  const p = jobPt(e), ar = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0)
+  const hit = jobPieces().filter((q) => p.x >= q.b.x0 && p.x <= q.b.x1 && p.y >= q.b.y0 && p.y <= q.b.y1).sort((a, b) => +a.sheet - +b.sheet || ar(a.b) - ar(b.b))[0]
+  jobSel = hit?.k ?? ''
+  if (hit) { jobDrag = { k: hit.k, at: p }; (e.target as HTMLElement).setPointerCapture(e.pointerId); drawJob() }
+  else renderJob() // clears the turn controls
+})
+jobD.addEventListener('pointermove', (e) => {
+  if (!jobDrag) return
+  const p = jobPt(e), dx = p.x - jobDrag.at.x, dy = p.y - jobDrag.at.y
+  const o = (laser.layout ??= {})[jobDrag.k] ?? { x: 0, y: 0 }
+  laser.layout[jobDrag.k] = { x: o.x + dx, y: o.y + dy }
+  jobDrag.at = p
+  drawJob() // ponytail: recomputes kerf + engrave fill every move; cache per piece if big engravings lag
+})
+jobD.addEventListener('pointerup', () => {
+  if (!jobDrag) return
+  jobDrag = null; renderJob()
+})
+jobD.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'r' && !(e.target instanceof HTMLInputElement) && jobSel) { e.preventDefault(); jobTurn(e.shiftKey ? -90 : 90) } })
+jobD.addEventListener('change', (e) => {
+  const el = e.target as HTMLInputElement | HTMLSelectElement, a = el.dataset.a ?? ''
+  if (a === 'mat') { matSel = el.value; matRow = 0; applyMaterial() }
+  else if (a === 'matrow') { matRow = +el.value; applyMaterial() }
+  else if (a === 'fillGap') laser.fillGap = Math.max(0.02, +el.value || 0.1)
+  else if (a === 'kerfOn') laser.kerfOn = (el as HTMLInputElement).checked
+  else if (a === 'kerf') laser.kerf = Math.max(0, +el.value || 0)
+  else if (a === 'smax') laser.smax = Math.max(1, +el.value || 1000)
+  else if (a === 'bedW' || a === 'bedH') laser[a] = Math.max(10, +el.value || 400)
+  else if (a === 'air') laser.air = (el as HTMLInputElement).checked
+  else if (a === 'airOnCmd' || a === 'airOffCmd') laser[a] = el.value.trim().toUpperCase()
+  else if (a === 'turn') return jobTurn(+el.value || 0, true)
+  else if (a === 't:cut') laser.test = testDefaults(el.value === 'cut')
+  else if (a.startsWith('t:')) { const k = a.slice(2) as keyof Test; (jobTest() as Record<string, unknown>)[k] = Math.max(k === 'x' || k === 'y' ? 0 : 1, +el.value || 0) }
+  else if (a.startsWith('op:')) {
+    const [, id, f] = a.split(':'), t = tags.find((q) => q.id === id)
+    if (!t) return
+    const o = { ...(t.op ?? defaultOp(isCut(t))) }
+    if (f === 'skip') o.skip = !(el as HTMLInputElement).checked
+    else if (f === 'air') o.air = (el as HTMLInputElement).checked
+    else if (f === 'mode') { o.mode = el.value as 'cut' | 'engrave'; Object.assign(o, matOp(o.mode === 'cut') ?? defaultOp(o.mode === 'cut')) } // cut and engrave never share numbers
+    else (o as Record<string, unknown>)[f] = Math.max(f === 'passes' || f === 'speed' ? 1 : 0, Math.round(+el.value || 0))
+    t.op = o
+  } else return
+  renderJob()
+})
+jobD.addEventListener('click', (e) => {
+  const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
+  if (a === 'close') jobD.close()
+  else if (a === 'bedHere') { bedHere(); renderJob() }
+  else if (a === 'turnL') jobTurn(90)
+  else if (a === 'turnR') jobTurn(-90)
+  else if (a === 'testToggle') { e.preventDefault(); jobTestOpen = !jobTestOpen; renderJob() }
+  else if (a === 'machToggle') { e.preventDefault(); jobMachOpen = !jobMachOpen; renderJob() }
+  else if (a === 'machSet') { Object.assign(laser, { bedW: MACHINE.bedW, bedH: MACHINE.bedH, smax: MACHINE.smax, airOnCmd: MACHINE.airOn, airOffCmd: MACHINE.airOff }); renderJob() }
+  else if (a === 'testGo') {
+    const T = jobTest(), b = testBox(T)
+    if (outside(b, { x0: 0, y0: 0, x1: laser.bedW, y1: laser.bedH })) return toast(tr('testOut'))
+    exportText(testGcode(T, laser.smax, laser.fillGap, airOf()).text, `test-${T.cut ? 'cut' : 'engrave'}.nc`, 'text/plain')
+  }
+  else if (a === 'rmMat') { userMats = userMats.filter((m) => m.name !== matSel); matSel = ''; void kvSet('userMaterials', userMats); renderJob() }
+  else if (a === 'saveMat') {
+    const name = jobD.querySelector<HTMLInputElement>('[data-a="matName"]')!.value.trim(), c = tags.find((t) => isCut(t))?.op ?? defaultOp(true), en = tags.find((t) => !isCut(t))?.op ?? defaultOp()
+    if (!name) return
+    userMats = [...userMats.filter((m) => m.name !== name), { name, cut: [[0, c.speed, c.power, c.passes]], engrave: [en.speed, en.power, laser.fillGap] }]
+    matSel = name; matRow = 0; void kvSet('userMaterials', userMats); renderJob()
+  } else if (a === 'go') {
+    const g = toGcode(jobShapes(), laser.smax, { x: laser.bx!, y: laser.by! }, airOf())
+    if (outside(g.box, bedBox())) return toast(tr('bedOut'))
+    jobD.close()
+    exportText(g.text, 'drawing.nc', 'text/plain')
+  }
+})
 function renderLaser(b: HTMLElement) {
   const sheet = shapes.find((s): s is Rect => s.t === 'rect' && !!s.sheet)
   const chk = (a: string, on: boolean, text: string) => `<label class="chk"><input type="checkbox" data-a="${a}"${on ? ' checked' : ''}><span>${text}</span></label>`
@@ -2172,6 +2576,7 @@ function renderLaser(b: HTMLElement) {
       + `<div class="btnrow"><button class="btn" data-a="cut">${tr('setCut')}</button><button class="btn" data-a="eng">${tr('setEngrave')}</button><button class="btn" data-a="score">${tr('setScore')}</button></div>`
       + chk('kerfOn', laser.kerfOn, tr('kerfOn'))
       + `<label>${tr('kerfMm')}<input data-a="kerf" type="number" min="0" step="0.05" value="${laser.kerf}"></label>`
+      + `<label>${tr('fillGapL')}<input data-a="fillGap" type="number" min="0.02" step="0.01" value="${laser.fillGap}"></label>`
       + `<label>${tr('kerfTagL')}<select data-a="kerfTag">${tags.map((t) => `<option value="${t.id}"${t.id === kt ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
       + `<div class="btnrow"><button class="btn" data-a="check">${tr('checkBtn')}</button></div>`
       + (check ? `<p class="note">${check.open.length || check.dup.length ? `${check.open.length} ${tr('checkRes')} · ${check.dup.length} ${tr('checkDup')}` : tr('checkOk')}</p>` : '')
@@ -2188,7 +2593,7 @@ function renderLaser(b: HTMLElement) {
     if (a === 'cut') setPreset('Cut', 1)
     else if (a === 'eng') setPreset('Engrave', 5)
     else if (a === 'score') setPreset('Score', 3)
-    else if (a === 'check') { check = checkPaths(flat(shapes).filter((q) => !(q.t === 'rect' && q.sheet))); refresh() }
+    else if (a === 'check') { check = checkPaths(flat(shapes).filter((q) => !(q.t === 'rect' && q.sheet) && !q.fo)); refresh() }
     else if (a === 'sheet') {
       const w = +(b.querySelector<HTMLInputElement>('[data-a="sw"]')!.value) || 600, hh = +(b.querySelector<HTMLInputElement>('[data-a="sh"]')!.value) || 400
       commitEdit(() => { shapes = shapes.filter((q) => !(q.t === 'rect' && q.sheet)); shapes.push({ t: 'rect', x: wx(cv.clientWidth / 2) - w / 2, y: wy(cv.clientHeight / 2) - hh / 2, w, h: hh, r: 0, sheet: true }) })
@@ -2200,6 +2605,7 @@ function renderLaser(b: HTMLElement) {
     else if (a === 'colors') laser.colors = (el as HTMLInputElement).checked
     else if (a === 'kerfOn') laser.kerfOn = (el as HTMLInputElement).checked
     else if (a === 'kerf') laser.kerf = Math.max(0, +el.value || 0)
+    else if (a === 'fillGap') laser.fillGap = Math.max(0.02, +el.value || 0.1)
     else if (a === 'kerfTag') laser.kerfTag = el.value
     else return
     refresh()
@@ -2225,4 +2631,5 @@ if (import.meta.env.DEV) {
   console.assert(Math.abs(segDist({ x: 5, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 }) - 3) < 1e-9, 'segDist')
   console.assert(Math.abs(protAngle({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }) - 90) < 1e-9, 'protAngle')
   console.assert(offsetSigned({ t: 'circle', c: { x: 0, y: 0 }, r: 10 }, 3)?.t === 'circle', 'offset')
+  console.assert(ringHits({ c: { x: 0, y: 0 }, r: 5 }, { c: { x: 6, y: 0 }, r: 5 }).every((q) => Math.abs(q.x - 3) < 1e-9 && Math.abs(Math.abs(q.y) - 4) < 1e-9), 'ringHits')
 }
