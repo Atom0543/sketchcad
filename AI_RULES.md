@@ -8,6 +8,7 @@
 ## Laser safety
 - Never turn the beam on without the user's clear request for that run. Test with check mode (`$C`) or with every S word forced to 0.
 - Do not write machine settings (`$n=`) unless asked. Ask before testing if a job may be waiting to resume: tests clear that record (`$623`).
+- Never weaken the checks in `src-tauri/src/engine.rs` (home, trace of the same job, confirm, reset on trouble).
 - Home before moving. Ask for status about 4 times a second, not more.
 - Do not present an unmeasured focus height, power or kerf as fact.
 
@@ -33,6 +34,7 @@
 ## Testing
 - `npx tsc --noEmit`, then `npm run dev` and look for failed assertions in the console (known: `checkPaths`)
 - G-code changes: run a generated file in the machine's check mode when it is connected; otherwise say it was not tested
+- Sender: `cargo test` in `src-tauri`; with the machine and a clear bed `LASER_PORT=COM14 cargo test live -- --ignored --nocapture` (moves the head, beam off)
 - App build: `npx tauri build`
 
 ## Change management

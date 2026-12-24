@@ -1,0 +1,259 @@
+//! GRBL sender without any I/O: feed it what the port received, write out what it returns.
+use serde::Serialize;
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+const RESET: u8 = 0x18;
+const IN_FLIGHT: usize = 1024; // bytes sent but not yet answered; the machine reports a 65535 byte buffer
+const POLL: Duration = Duration::from_millis(250); // faster polling slowed the real machine down
+const SILENCE: Duration = Duration::from_secs(5);
+const HOME_SILENCE: Duration = Duration::from_secs(60); // homing may not answer until it is done
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Task { None, Home, Frame, Laser }
+
+#[derive(Clone, Serialize)]
+pub struct View {
+  pub ready: bool,
+  pub state: String, // as the machine says: Idle, Run, Hold:0, Alarm...
+  pub task: Task,
+  pub sent: usize,
+  pub total: usize,
+  pub x: f64,
+  pub y: f64,
+  pub homed: bool,
+  pub framed: bool,
+  pub finished: bool, // the last laser job ran to its end
+  pub error: String,
+}
+
+pub struct Engine {
+  out: Vec<u8>,
+  line: Vec<u8>,
+  queue: VecDeque<String>,
+  flight: VecDeque<String>,
+  view: View,
+  job: Option<String>, // text the running frame is for
+  framed: Option<String>,
+  idles: u8,
+  go_on: bool, // resume asked for, not yet running again
+  nudged: Option<Instant>, // when ~ was last sent for it
+  polled: Instant,
+  heard: Instant,
+}
+
+/// Only the code of each line. Refuses anything that is not plain G / M code ($ settings, realtime characters, other bytes).
+fn clean(text: &str) -> Result<Vec<String>, String> {
+  let mut v = vec![];
+  for l in text.lines() {
+    let c = l.split(';').next().unwrap_or("").trim().to_uppercase();
+    if c.is_empty() { continue }
+    let ok = c.starts_with(['G', 'M']) && c.chars().all(|ch| ch.is_ascii_alphanumeric() || " .-+".contains(ch));
+    if !ok || c.len() > 200 { return Err(format!("bad line: {l}")) }
+    v.push(c)
+  }
+  if v.is_empty() { Err("empty job".into()) } else { Ok(v) }
+}
+/// True when a line could turn the beam on.
+fn beam(l: &str) -> bool {
+  let l: String = l.chars().filter(|c| *c != ' ').collect();
+  let word = |k: char| l.match_indices(k).filter_map(|(i, _)| {
+    let n: String = l[i + 1..].chars().take_while(|c| c.is_ascii_digit() || ".+-".contains(*c)).collect();
+    n.parse::<f64>().ok()
+  }).collect::<Vec<_>>();
+  word('S').iter().any(|s| *s != 0.0) || word('M').iter().any(|m| *m == 3.0 || *m == 4.0)
+}
+
+impl Engine {
+  pub fn new(now: Instant) -> Self {
+    let view = View { ready: false, state: String::new(), task: Task::None, sent: 0, total: 0, x: 0.0, y: 0.0, homed: false, framed: false, finished: false, error: String::new() };
+    Engine { out: vec![], line: vec![], queue: VecDeque::new(), flight: VecDeque::new(), view, job: None, framed: None, idles: 0, go_on: false, nudged: None, polled: now - POLL, heard: now }
+  }
+  pub fn view(&self) -> View { View { framed: self.framed.is_some(), ..self.view.clone() } }
+  pub fn busy(&self) -> bool { self.view.task != Task::None }
+
+  fn start(&mut self, task: Task, lines: Vec<String>, now: Instant) {
+    self.view = View { task, sent: 0, total: lines.len(), finished: false, error: String::new(), ..self.view.clone() };
+    self.queue = lines.into();
+    self.flight.clear();
+    self.idles = 0;
+    self.go_on = false;
+    self.heard = now;
+  }
+  fn free(&self, states: &[&str]) -> Result<(), String> {
+    if self.busy() { return Err("busy".into()) }
+    if !self.view.ready || !states.contains(&self.view.state.split(':').next().unwrap_or("")) { return Err(format!("machine is not ready ({})", self.view.state)) }
+    Ok(())
+  }
+  pub fn home(&mut self, now: Instant) -> Result<(), String> {
+    self.free(&["Idle", "Alarm"])?;
+    self.view.homed = false;
+    self.framed = None;
+    self.start(Task::Home, vec!["$H".into()], now);
+    Ok(())
+  }
+  pub fn frame(&mut self, frame: &str, job: &str, now: Instant) -> Result<(), String> {
+    self.free(&["Idle"])?;
+    if !self.view.homed { return Err("home first".into()) }
+    let lines = clean(frame)?;
+    if lines.iter().any(|l| beam(l)) { return Err("a frame may not turn the beam on".into()) }
+    clean(job)?;
+    self.framed = None;
+    self.job = Some(job.into());
+    self.start(Task::Frame, lines, now);
+    Ok(())
+  }
+  pub fn fire(&mut self, job: &str, now: Instant) -> Result<(), String> {
+    self.free(&["Idle"])?;
+    if !self.view.homed { return Err("home first".into()) }
+    if self.framed.as_deref() != Some(job) { return Err("frame this job first".into()) }
+    // M4 turns the beam off when the head stands still, so a pulled cable cannot leave it burning one spot
+    let lines = clean(job)?.into_iter().map(|l| if l == "M3" || l.starts_with("M3 ") { l.replacen("M3", "M4", 1) } else { l }).collect();
+    self.start(Task::Laser, lines, now);
+    Ok(())
+  }
+  pub fn unframe(&mut self) { if !self.busy() { self.framed = None } }
+  pub fn pause(&mut self) { if matches!(self.view.task, Task::Frame | Task::Laser) { self.go_on = false; self.out.push(b'!') } }
+  /// The machine ignores ~ while it is still slowing down (Hold:1), so it is sent when a status says Hold:0.
+  /// Only once: the machine takes 3 s to get going, and repeating ~ in that time made the real one stop answering.
+  pub fn resume(&mut self) { self.go_on = matches!(self.view.task, Task::Frame | Task::Laser); self.nudged = None }
+  /// Soft reset: beam off and motion dead at once. The position can no longer be trusted.
+  pub fn stop(&mut self, why: &str) {
+    self.out = vec![RESET];
+    self.queue.clear();
+    self.flight.clear();
+    self.framed = None;
+    self.job = None;
+    self.view.homed = false;
+    self.view.task = Task::None;
+    self.view.error = why.into();
+  }
+
+  fn done(&mut self) {
+    match self.view.task {
+      Task::Home => self.view.homed = true,
+      Task::Frame => self.framed = self.job.take(),
+      Task::Laser => self.view.finished = true,
+      Task::None => {}
+    }
+    self.view.task = Task::None;
+  }
+  fn got(&mut self, l: &str) {
+    if let Some(s) = l.strip_prefix('<') {
+      let mut f = s.trim_end_matches('>').split('|');
+      self.view.state = f.next().unwrap_or("").into();
+      self.view.ready = true;
+      for p in f {
+        if let Some(m) = p.strip_prefix("MPos:") {
+          let mut n = m.split(',').filter_map(|v| v.parse().ok());
+          self.view.x = n.next().unwrap_or(self.view.x);
+          self.view.y = n.next().unwrap_or(self.view.y);
+        }
+      }
+      if self.view.state.starts_with("Alarm") { self.view.homed = false; self.framed = None }
+      if !self.busy() { return }
+      if !self.view.state.starts_with("Hold") && !self.view.state.starts_with("Door") { self.go_on = false }
+      else if self.go_on && self.view.state.ends_with(":0") && self.nudged.is_none_or(|t| self.heard - t > Duration::from_secs(10)) { self.nudged = Some(self.heard); self.out.push(b'~') }
+      if self.view.state.starts_with("Alarm") && self.view.task != Task::Home { return self.stop("alarm") }
+      // two in a row, asked after the last answer: the first may be older than the last move
+      self.idles = if self.queue.is_empty() && self.flight.is_empty() && self.view.state == "Idle" { self.idles + 1 } else { 0 };
+      if self.idles >= 2 { self.done() }
+    } else if self.busy() {
+      if l == "ok" {
+        if self.flight.pop_front().is_some() { self.view.sent += 1 }
+      } else if l.starts_with("error:") {
+        let at = self.flight.front().cloned().unwrap_or_default();
+        self.stop(&format!("{l} at \"{at}\""))
+      } else if l.starts_with("ALARM:") { self.stop(l) }
+      else if l.starts_with("GrblHAL") || l.starts_with("Grbl ") { self.stop("the machine restarted") }
+    }
+  }
+  /// One step: takes received bytes, returns bytes to write.
+  pub fn tick(&mut self, input: &[u8], now: Instant) -> Vec<u8> {
+    if !input.is_empty() { self.heard = now }
+    for b in input {
+      if *b == b'\n' || *b == b'\r' {
+        let l = String::from_utf8_lossy(&std::mem::take(&mut self.line)).trim().to_string();
+        if !l.is_empty() { self.got(&l) }
+      } else if self.line.len() < 4096 { self.line.push(*b) }
+    }
+    let quiet = now.duration_since(self.heard);
+    if quiet > (if self.view.task == Task::Home { HOME_SILENCE } else { SILENCE }) {
+      self.view.ready = false;
+      if self.busy() { self.stop("no answer from the machine") }
+    }
+    while let Some(l) = self.queue.front() {
+      if !self.flight.is_empty() && self.flight.iter().map(|f| f.len() + 1).sum::<usize>() + l.len() + 1 > IN_FLIGHT { break }
+      let l = self.queue.pop_front().unwrap();
+      self.out.extend_from_slice(l.as_bytes());
+      self.out.push(b'\n');
+      self.flight.push_back(l);
+    }
+    if now.duration_since(self.polled) >= POLL { self.polled = now; self.out.push(b'?') }
+    std::mem::take(&mut self.out)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  const IDLE: &[u8] = b"<Idle|MPos:1.000,2.000,0.000|FS:0,0>\r\n";
+  const FRAME: &str = "G21\nG90\nM5\nG0 X1 Y1\nG1 X9 F6000 ; lap\n";
+  const JOB: &str = "G21\nM3 S0 ; cut\nG1 X5 F100 S1000\nM5\n";
+  struct Rig { e: Engine, t: Instant, sent: Vec<u8> }
+  impl Rig {
+    fn new() -> Self { let t = Instant::now(); let mut r = Rig { e: Engine::new(t), t, sent: vec![] }; r.rx(IDLE); r }
+    fn rx(&mut self, b: &[u8]) { self.t += Duration::from_millis(260); let o = self.e.tick(b, self.t); self.sent.extend(o) }
+    fn finish(&mut self) { for _ in 0..200 { if !self.e.busy() { return } self.rx(b"ok\r\n"); self.rx(IDLE) } panic!("never finished") }
+    fn ready(&mut self) { self.e.home(self.t).unwrap(); self.finish(); self.e.frame(FRAME, JOB, self.t).unwrap(); self.finish() }
+    fn text(&self) -> String { String::from_utf8_lossy(&self.sent).replace('?', "") }
+  }
+  #[test] fn order_is_home_frame_fire() {
+    let mut r = Rig::new();
+    assert!(r.e.frame(FRAME, JOB, r.t).is_err() && r.e.fire(JOB, r.t).is_err());
+    r.e.home(r.t).unwrap(); r.finish();
+    assert!(r.e.fire(JOB, r.t).is_err());
+    r.e.frame(FRAME, JOB, r.t).unwrap(); r.finish();
+    assert!(r.e.fire("G21\nG1 X6 S1000", r.t).is_err(), "a changed job needs its own frame");
+    r.e.fire(JOB, r.t).unwrap(); r.finish();
+    assert!(r.e.view().finished && r.text().contains("M4 S0\nG1 X5 F100 S1000\nM5\n") && !r.text().contains("M3"));
+  }
+  #[test] fn frame_cannot_fire_and_junk_is_refused() {
+    let mut r = Rig::new(); r.e.home(r.t).unwrap(); r.finish();
+    for bad in ["G1 X1 S1", "G1X1S0.5", "M3", "M04 S0", "M5 M3", "$32=0", "G1 X1 !", "G1 X\u{0e01}", ""] { assert!(r.e.frame(bad, JOB, r.t).is_err(), "{bad}") }
+  }
+  #[test] fn trouble_resets_and_needs_a_new_frame() {
+    for bad in [&b"error:20\r\n"[..], b"ALARM:2\r\n", b"<Alarm|MPos:0,0,0>\r\n", b"GrblHAL 1.1f\r\n"] {
+      let mut r = Rig::new(); r.ready(); r.e.fire(JOB, r.t).unwrap(); r.rx(b""); r.sent.clear(); r.rx(bad);
+      assert_eq!(r.sent[0], RESET);
+      let v = r.e.view(); assert!(!v.homed && !v.framed && !v.finished && v.error != "" && v.task == Task::None);
+    }
+  }
+  #[test] fn silence_resets() {
+    let mut r = Rig::new(); r.ready(); r.e.fire(JOB, r.t).unwrap();
+    for _ in 0..25 { r.rx(b"") }
+    assert!(r.sent.contains(&RESET) && r.e.view().error.contains("no answer") && !r.e.view().ready);
+  }
+  #[test] fn resume_waits_until_the_head_stands_still() {
+    let mut r = Rig::new(); r.ready(); r.e.fire(JOB, r.t).unwrap(); r.e.pause(); r.rx(b"<Hold:1|MPos:0,0,0>\r\n"); r.e.resume(); r.sent.clear();
+    r.rx(b"<Hold:1|MPos:0,0,0>\r\n"); assert!(!r.sent.contains(&b'~'));
+    r.rx(b"<Hold:0|MPos:0,0,0>\r\n"); assert!(r.sent.contains(&b'~')); r.sent.clear();
+    r.rx(b"<Hold:0|MPos:0,0,0>\r\n"); assert!(!r.sent.contains(&b'~'), "sent once");
+    r.rx(b"<Run|MPos:0,0,0>\r\n"); r.rx(b"<Hold:0|MPos:0,0,0>\r\n"); assert!(!r.sent.contains(&b'~'), "a later hold on the machine is respected");
+  }
+  #[test] fn stop_drops_what_was_queued() {
+    let mut r = Rig::new(); r.ready(); r.e.fire(JOB, r.t).unwrap(); r.e.stop("stopped"); r.sent.clear(); r.rx(b"");
+    assert_eq!(r.sent, [RESET, b'?']);
+  }
+  #[test] fn long_job_keeps_within_the_buffer() {
+    let mut r = Rig::new(); r.e.home(r.t).unwrap(); r.finish();
+    let job = "G1 X100.123 Y100.123 S500\n".repeat(500);
+    r.e.frame(FRAME, &job, r.t).unwrap(); r.finish(); r.sent.clear(); r.e.fire(&job, r.t).unwrap(); r.rx(b"");
+    assert!(r.sent.len() <= IN_FLIGHT + 1 && r.sent.len() > 900);
+  }
+  #[test] fn one_idle_is_not_the_end_and_running_machine_is_left_alone() {
+    let mut r = Rig::new(); r.e.home(r.t).unwrap(); r.rx(b""); r.rx(b"ok\r\n"); r.rx(IDLE); assert!(r.e.busy()); r.rx(IDLE); assert!(!r.e.busy());
+    r.rx(b"<Run|MPos:0,0,0>\r\n"); assert!(r.e.home(r.t).is_err());
+  }
+}

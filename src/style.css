@@ -120,7 +120,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .vcb { display: flex; align-items: center; gap: 8px; }
 .vcb output { min-width: 120px; padding: 2px 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 5px; color: var(--ink); font-weight: 600; }
 .tb { position: absolute; z-index: 5; width: 220px; font-size: 14px; background: transparent; box-shadow: none; border: 1px dashed var(--accent); color: var(--ink); }
-.toast { position: absolute; z-index: 6; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: min(90%, 560px); padding: 8px 14px; background: var(--ink); color: var(--paper); border-radius: 8px; box-shadow: 0 6px 18px oklch(20% 0.02 255 / .25); }
+.toast { position: fixed; inset: auto auto 16px 50%; margin: 0; border: 0; transform: translateX(-50%); max-width: min(90%, 560px); padding: 8px 14px; background: var(--ink); color: var(--paper); border-radius: 8px; box-shadow: 0 6px 18px oklch(20% 0.02 255 / .25); }
 .dlg { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: var(--panel); color: var(--ink); width: min(420px, 92vw); }
 .dlg.wide { width: min(860px, 94vw); }
 .dlg::backdrop { background: oklch(20% 0.02 255 / .4); }
@@ -186,3 +186,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .job td input[type='number'] { width: 62px; padding: 2px 4px; }
 .job .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .job .note.warn { color: var(--warn); }
+.dlg.send { width: min(460px, 94vw); }
+.sendmap { display: block; overflow: visible; width: 180px; margin: 8px 0 12px; }
+.sendmap rect { fill: none; stroke: var(--line); stroke-width: 2; }
+.sendmap .hit { fill: var(--accent); fill-opacity: 0.25; stroke: var(--accent); }
+.sendmap circle { fill: var(--warn); }
+.sendmsg { font-weight: 600; }
+.sendmsg.hot, .btn.stop { color: #fff; background: #c92a2a; }
+.sendmsg.hot { padding: 6px 10px; border-radius: 6px; }
+.dlg.send .btnrow .btn { font-size: 14px; padding: 8px 14px; }

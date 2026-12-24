@@ -84,6 +84,25 @@ export function toGcode(list: Shape[], smax: number, origin?: Pt, air?: Air): { 
   return { text: tail(out, air), box: { x0: bx0, y0: by0, x1: Math.max(...xs), y1: Math.max(...ys) }, minutes }
 }
 
+/** Rectangle of everything a finished G-code file burns (its G1 moves), in machine mm. */
+export function frameBox(text: string): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x = 0, y = 0, b: { x0: number; y0: number; x1: number; y1: number } | null = null
+  const add = () => { b = b ? { x0: Math.min(b.x0, x), y0: Math.min(b.y0, y), x1: Math.max(b.x1, x), y1: Math.max(b.y1, y) } : { x0: x, y0: y, x1: x, y1: y } }
+  for (const l of text.split('\n')) {
+    const m = /^G([01]) X(\S+) Y(\S+)/.exec(l)
+    if (!m) continue
+    if (m[1] === '1') add()
+    x = +m[2]; y = +m[3]
+    if (m[1] === '1') add()
+  }
+  return b
+}
+/** Two slow laps round that rectangle with the beam off, to see where the job will land. */
+export function frameGcode(b: { x0: number; y0: number; x1: number; y1: number }, file = false): string {
+  const lap = [[b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x0, b.y0]].map(([x, y]) => `G1 X${f(x)} Y${f(y)} F6000`)
+  return [...(file ? [`; SketchCAD frame for ${MACHINE.name}: beam OFF, shows where the job will land`, '; home the machine first'] : []), 'M5', 'G21', 'G90', 'G54', `G0 X${f(b.x0)} Y${f(b.y0)}`, ...lap, ...lap, 'M5', ''].join('\n')
+}
+
 /** Material test: a cols x rows grid of squares at (x, y) on the bed. Power rises left to right, speed rises bottom to top.
  *  Engrave = filled squares, cut = outlines. A short engraved tick left of the bottom-left square marks the lowest corner. */
 export type Test = { cut: boolean; p0: number; p1: number; v0: number; v1: number; cols: number; rows: number; size: number; passes: number; x: number; y: number }
@@ -107,6 +126,8 @@ export function testGcode(T: Test, smax: number, gap: number, air?: Air): { text
 // ponytail: dev-only check of the test grid corners
 if (import.meta.env?.DEV) {
   const T: Test = { cut: true, p0: 60, p1: 100, v0: 200, v1: 1000, cols: 5, rows: 5, size: 10, passes: 1, x: 10, y: 10 }
+  const fb = frameBox(testGcode(T, 1000, 0.1).text)!
+  console.assert(fb.x0 === 7 && fb.y0 === 10 && fb.x1 === 80 && fb.y1 === 80 && !/S|M[34]/.test(frameGcode(fb)), 'frame covers the test grid and never fires')
   console.assert(testCell(T, 0, 0).power === 60 && testCell(T, 4, 4).power === 100 && testCell(T, 0, 4).speed === 1000, 'testCell corners')
   console.assert(testGcode(T, 1000, 0.1, { on: 'M16', off: 'M17' }).text.includes('F1000 S1000'), 'testGcode top-right cell')
   console.assert(!/[^\n\x20-\x7e]|[?!~]/.test(testGcode(T, 1000, 0.1, { on: 'M8 ; ลม!?~', off: 'M9' }).text), 'only plain ASCII reaches the machine')

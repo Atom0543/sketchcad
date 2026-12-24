@@ -7,13 +7,15 @@
 - Purpose: 2D CAD as easy as SketchUp, for laser-cut and robot parts, exact in mm
 - Users: makers and robotics builders; Thai first, English switchable
 - Type / platform: Windows 10/11 desktop app (Tauri 2 + TypeScript); also runs in a browser for development
-- Version: 0.3.0
+- Version: 0.4.0
 
 ## Done
 Verified 2026-12-22:
 - Laser job window opens and shows the machine's real values (Thai UI checked)
 - G-code export for the AlgoLaser Alpha MK2: 6 generated files passed the machine's check mode; 3 also ran live with the beam off
 - G-code is plain ASCII, so Thai layer names cannot send realtime commands
+- Send by cable: home, trace, pause, resume, stop and a whole job, run on the real machine with every S word at 0
+- Changing a job after tracing blocks firing until it is traced again
 - Speed cap with matching power; time estimate 6-10% below the real machine
 
 Present in code, not re-tested:
@@ -30,6 +32,9 @@ Present in code, not re-tested:
 - DWG support via `acadrust` (from PRODUCT.md)
 
 ## Pending tasks / TODO
+- [ ] First real job by cable with the beam on (user presses it)
+- [ ] Save to a real card, and run both files from the machine's screen; see whether it accepts `.nc`
+- [ ] Check whether the machine has a USB port for a flash drive
 - [ ] Measure the focus height (MACHINE.md) and record it
 - [ ] Find out by ear whether M8/M9 or M16/M17 drives the air pump
 - [ ] Test power, kerf and materials with the beam on
@@ -43,6 +48,7 @@ Present in code, not re-tested:
 ## Recent changes
 | Date | Change | Files |
 |------|--------|-------|
+| 2026-12-22 | Send by USB cable and to a card, with a trace of the area first; version 0.4.0 | src/send.ts, src/gcode.ts, src-tauri/src/engine.rs, src-tauri/src/machine.rs |
 | 2026-12-22 | Real MK2 speeds and acceleration, power scaled with the speed cap, ASCII-only G-code | src/gcode.ts, src/main.ts |
 | 2026-12-22 | Machine record, focus test file, project docs | MACHINE.md, tools/, *.md |
 

@@ -39,6 +39,10 @@ Speeds above 20040 are capped and S is lowered by the same share, so energy per 
 | 100 x 10 mm fill | 19.8 s | 21.2 s |
 
 
+## Sending from the app (2026-12-22, beam off)
+Home, trace, pause, resume, stop and a whole S0 job worked over USB. `$F`, `$FM`, `$F+` are rejected (error 2), so files cannot be copied to the card over the cable.
+A soft reset stopped the head at once and the machine answered as Idle. Resuming from a pause took about 3 s; sending `~` again during that time made the machine stop answering, and `~` is ignored while the head is still slowing down (`Hold:1`).
+
 ## Finding the focus height
 The maker's focus block is lost, and no page we could read gives its thickness (searched 2026-12-22). Do not reuse these numbers:
 55 mm is from a review of the original Alpha (reference point not stated; a shop listing repeats it for the MK2), 24.5 mm is the 1064 nm IR module,
