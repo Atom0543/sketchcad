@@ -5,7 +5,10 @@ import { type Pt, type Shape, type Pl, type Tag, polyVerts, plEdges, dimGeom, le
 export type Label = (mm: number) => string
 
 // ---------- DXF out ----------
-/** `shapes` must already be flat (components expanded, hidden layers dropped): see geom.flat(). */
+/**
+ * `shapes` must already be flat (components expanded, hidden layers dropped): see geom.flat().
+ * Written as R12 (AC1009): later versions require handles and subclass markers, and SketchUp rejects the whole file without them.
+ */
 export function toDxf(shapes: Shape[]): string {
   const label: Label = (mm) => String(+mm.toFixed(3))
   const p = (c: number, v: string | number) => `${c}\n${v}\n`
@@ -13,11 +16,11 @@ export function toDxf(shapes: Shape[]): string {
   const lay = (sh: Shape) => { const t = tagOf(sh); return p(8, t.id === '0' ? '0' : t.name) + (t.color ? p(62, t.color) : '') }
   const ln = (a: Pt, b: Pt, sh: Shape) => p(0, 'LINE') + lay(sh) + p(10, a.x) + p(20, a.y) + p(30, 0) + p(11, b.x) + p(21, b.y) + p(31, 0)
   const poly = (v: [number, number, number][], closed: boolean, sh: Shape) => {
-    let o = p(0, 'LWPOLYLINE') + lay(sh) + p(90, v.length) + p(70, closed ? 1 : 0)
-    for (const [vx, vy, b] of v) o += p(10, vx) + p(20, vy) + (b ? p(42, b) : '')
-    return o
+    let o = p(0, 'POLYLINE') + lay(sh) + p(66, 1) + p(10, 0) + p(20, 0) + p(30, 0) + p(70, closed ? 1 : 0) // R12 has no LWPOLYLINE
+    for (const [vx, vy, b] of v) o += p(0, 'VERTEX') + lay(sh) + p(10, vx) + p(20, vy) + p(30, 0) + (b ? p(42, b) : '')
+    return o + p(0, 'SEQEND') + lay(sh)
   }
-  let s = p(0, 'SECTION') + p(2, 'HEADER') + p(9, '$ACADVER') + p(1, 'AC1015') + p(9, '$INSUNITS') + p(70, 4) + p(0, 'ENDSEC')
+  let s = p(0, 'SECTION') + p(2, 'HEADER') + p(9, '$ACADVER') + p(1, 'AC1009') + p(9, '$INSUNITS') + p(70, 4) + p(0, 'ENDSEC')
   s += p(0, 'SECTION') + p(2, 'TABLES')
   s += p(0, 'TABLE') + p(2, 'LTYPE') + p(70, 1) + p(0, 'LTYPE') + p(2, 'CONTINUOUS') + p(70, 0) + p(3, 'Solid line') + p(72, 65) + p(73, 0) + p(40, 0) + p(0, 'ENDTAB')
   s += p(0, 'TABLE') + p(2, 'LAYER') + p(70, used.length + 1)
@@ -50,7 +53,8 @@ export function toDxf(shapes: Shape[]): string {
         + p(72, 1) + p(11, tx) + p(21, ty) + p(31, 0) + p(73, 0)
     } // guides, underlay images and component instances (already expanded) are not written as such
   }
-  return s + p(0, 'ENDSEC') + p(0, 'EOF')
+  s += p(0, 'ENDSEC') + p(0, 'EOF')
+  return s.replace(/[^\x00-\x7f]/g, (c) => '\\U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')) // R12 is not UTF-8: Thai names go out as \U+0E01
 }
 
 // ---------- DXF in ----------
@@ -68,7 +72,7 @@ const arcPts = (a: Pt, b: Pt, bulge: number): Pt[] => {
   return Array.from({ length: n - 1 }, (_, i) => ({ x: cx + R * Math.cos(a0 + (th * (i + 1)) / n), y: cy + R * Math.sin(a0 + (th * (i + 1)) / n) }))
 }
 export function parseDxf(text: string): { shapes: Shape[]; skipped: string[]; layers: Tag[] } {
-  const L = text.split(/\r?\n/)
+  const L = text.split(/\r?\n/).map((l) => l.replace(/\\U\+([0-9A-F]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))))
   type Ent = { type: string; g: [number, string][] }
   const ents: Ent[] = []
   let section = '', cur: Ent | null = null, unit = 1
@@ -98,7 +102,13 @@ export function parseDxf(text: string): { shapes: Shape[]; skipped: string[]; la
   const num = (g: [number, string][], c: number, d = 0) => { const f = g.find(([k]) => k === c); return f ? parseFloat(f[1]) : d }
   const S = (n: number) => n * unit
   const P = (x: number, y: number): Pt => ({ x: S(x), y: S(y) })
-  const pushPl = (pts: Pt[], closed: boolean) => {
+  const pushPl = (v: { p: Pt; b: number }[], closed: boolean) => {
+    const pts: Pt[] = []
+    v.forEach((q, j) => {
+      pts.push(q.p)
+      const nx = v[j + 1] ?? (closed ? v[0] : null)
+      if (q.b && nx) pts.push(...arcPts(q.p, nx.p, q.b))
+    })
     if (pts.length < 2) return
     if (closed && pts.length === 4) { // axis-aligned 4-point loop = rectangle
       const xs = [...new Set(pts.map((q) => +q.x.toFixed(6)))], ys = [...new Set(pts.map((q) => +q.y.toFixed(6)))]
@@ -122,19 +132,12 @@ export function parseDxf(text: string): { shapes: Shape[]; skipped: string[]; la
         else if (k === 20 && v.length) v[v.length - 1].p.y = S(parseFloat(s))
         else if (k === 42 && v.length) v[v.length - 1].b = parseFloat(s)
       }
-      const closed = (num(g, 70) & 1) === 1
-      const pts: Pt[] = []
-      v.forEach((q, j) => {
-        pts.push(q.p)
-        const nx = v[j + 1] ?? (closed ? v[0] : null)
-        if (q.b && nx) pts.push(...arcPts(q.p, nx.p, q.b))
-      })
-      pushPl(pts, closed)
+      pushPl(v, (num(g, 70) & 1) === 1)
     } else if (type === 'POLYLINE') {
-      const pts: Pt[] = []
+      const v: { p: Pt; b: number }[] = []
       let j = i + 1
-      while (j < ents.length && ents[j].type === 'VERTEX') { pts.push(P(num(ents[j].g, 10), num(ents[j].g, 20))); j++ }
-      pushPl(pts, (num(g, 70) & 1) === 1)
+      while (j < ents.length && ents[j].type === 'VERTEX') { v.push({ p: P(num(ents[j].g, 10), num(ents[j].g, 20)), b: num(ents[j].g, 42) }); j++ }
+      pushPl(v, (num(g, 70) & 1) === 1)
       i = j - 1
     } else if (type === 'TEXT' || type === 'MTEXT') {
       const raw = (g.find(([k]) => k === 1)?.[1] ?? '').replace(/\\P/g, ' ').replace(/\{?\\[A-Za-z][^;]*;|[{}]/g, '')
@@ -346,4 +349,8 @@ if (import.meta.env?.DEV) {
   console.assert(arc[0].pts.length > 4 && Math.abs(Math.hypot(arc[0].pts[3].x, arc[0].pts[3].y) - 10) < 1e-6, 'flattenPath arc')
   const back = parseDxf(toDxf([{ t: 'line', a: { x: 0, y: 0 }, b: { x: 10, y: 5 } }, { t: 'circle', c: { x: 1, y: 2 }, r: 3 }, { t: 'rect', x: 0, y: 0, w: 4, h: 2, r: 0 }])).shapes
   console.assert(back.length === 3 && back[0].t === 'line' && back[1].t === 'circle' && back[2].t === 'rect', 'dxf round trip')
+  const thai = parseDxf(toDxf([{ t: 'text', p: { x: 0, y: 0 }, s: 'ทดสอบ', size: 5 }])).shapes[0]
+  console.assert(thai.t === 'text' && thai.s === 'ทดสอบ', 'dxf keeps Thai text')
+  const round = parseDxf(toDxf([{ t: 'rect', x: 0, y: 0, w: 10, h: 6, r: 2 }])).shapes[0]
+  console.assert(round.t === 'pl' && round.closed && round.pts.length > 8, 'dxf keeps rounded corners')
 }

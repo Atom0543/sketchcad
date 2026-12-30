@@ -1,5 +1,5 @@
 # WHATIDO - Project Status
-> Status source of truth. Update whenever status/features change. Last updated: 2026-12-22
+> Status source of truth. Update whenever status/features change. Last updated: 2026-12-26
 > Written after the fact from the code. "Present in code" means found in the source, not re-tested.
 
 ## Overview
@@ -17,6 +17,9 @@ Verified 2026-12-22:
 - Send by cable: home, trace, pause, resume, stop and a whole job, run on the real machine with every S word at 0
 - Changing a job after tracing blocks firing until it is traced again
 - Speed cap with matching power; time estimate 6-10% below the real machine
+
+Verified 2026-12-26:
+- DXF export imports into SketchUp 2024 at the right size in mm (SketchUp skips DXF text; other CAD and laser programs not re-tested)
 
 Present in code, not re-tested:
 - Draw: line, rectangle, circle, arc, polygon, pen, pencil, text, leader, dimensions, paint bucket, outline text (HarfBuzz)
@@ -48,6 +51,7 @@ Present in code, not re-tested:
 ## Recent changes
 | Date | Change | Files |
 |------|--------|-------|
+| 2026-12-26 | DXF export written as R12 so SketchUp can import it; Thai layer names escaped; DXF import keeps POLYLINE arcs | src/io.ts |
 | 2026-12-22 | Send by USB cable and to a card, with a trace of the area first; version 0.4.0 | src/send.ts, src/gcode.ts, src-tauri/src/engine.rs, src-tauri/src/machine.rs |
 | 2026-12-22 | Real MK2 speeds and acceleration, power scaled with the speed cap, ASCII-only G-code | src/gcode.ts, src/main.ts |
 | 2026-12-22 | Machine record, focus test file, project docs | MACHINE.md, tools/, *.md |
