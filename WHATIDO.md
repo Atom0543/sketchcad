@@ -44,7 +44,7 @@ Present in code, not re-tested:
 - DWG support via `acadrust` (from PRODUCT.md)
 
 ## Pending tasks / TODO
-- [ ] Publish 0.5.0: Actions > Release > Run workflow (the download buttons give 0.1.0 until then)
+- [x] Publish 0.5.0 (done 2026-12-31, GitHub release v0.5.0)
 - [ ] Run 0.5.0 on the real machine with the beam off (`live` tests, AI_RULES.md): connect, model shown, home, both traces, stop
 - [ ] Note the exact `$I` answer in MACHINE.md; the app looks for "Alpha MK2" in it
 - [ ] Open a DXF export in AutoCAD
