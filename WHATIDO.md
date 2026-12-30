@@ -1,5 +1,5 @@
 # WHATIDO - Project Status
-> Status source of truth. Update whenever status/features change. Last updated: 2026-12-22
+> Status source of truth. Update whenever status/features change. Last updated: 2026-12-30
 > Written after the fact from the code. "Present in code" means found in the source, not re-tested.
 
 ## Overview
@@ -7,9 +7,20 @@
 - Purpose: 2D CAD as easy as SketchUp, for laser-cut and robot parts, exact in mm
 - Users: makers and robotics builders; Thai first, English switchable
 - Type / platform: Windows 10/11 desktop app (Tauri 2 + TypeScript); also runs in a browser for development
-- Version: 0.4.0
+- Version: 0.5.0
 
 ## Done
+Verified 2026-12-30 (unit tests, and the built page in Chrome with a simulated machine; NOT on the real machine or in the installed app):
+- Saving while a component is being edited keeps the whole drawing, with the edit
+- A machine restart or silence between jobs clears Home and trace; the STOP window cannot be closed while the machine works
+- The app reads the machine's model (`$I`) and settings (`$$`, read only) on connecting, warns when they do not fit and refuses to fire with laser mode off
+- Trace as a rectangle or along the real shape; Rust checks that it goes round the whole job and stays on the bed
+- Kerf uses the cutting layer by default, handles parts inside holes, and joins outlines drawn as separate lines
+- Holes are cut before the outline round them; large engravings no longer overflow; overlapping fills burn once
+- DXF export opens in a strict reader (ezdxf); DXF arcs in POLYLINE, compact SVG arcs
+- SVG and project files are cleaned on opening; CSP is on
+- New / Open ask about unsaved changes; undo covers components and layers
+
 Verified 2026-12-22:
 - Laser job window opens and shows the machine's real values (Thai UI checked)
 - G-code export for the AlgoLaser Alpha MK2: 6 generated files passed the machine's check mode; 3 also ran live with the beam off
@@ -32,6 +43,11 @@ Present in code, not re-tested:
 - DWG support via `acadrust` (from PRODUCT.md)
 
 ## Pending tasks / TODO
+- [ ] Run 0.5.0 on the real machine with the beam off (`live` tests, AI_RULES.md): connect, model shown, home, both traces, stop
+- [ ] Note the exact `$I` answer in MACHINE.md; the app looks for "Alpha MK2" in it
+- [ ] Open a DXF export in AutoCAD
+- [ ] Publish a new release: the download buttons still give 0.1.0
+- [ ] Choose a license for the repository
 - [ ] First real job by cable with the beam on (user presses it)
 - [ ] Save to a real card, and run both files from the machine's screen; see whether it accepts `.nc`
 - [ ] Check whether the machine has a USB port for a flash drive
@@ -42,12 +58,13 @@ Present in code, not re-tested:
 ## Known issues
 | ID | Description | Severity | Status |
 |----|-------------|----------|--------|
-| 1 | Dev-only self-check `checkPaths` in `src/laser.ts` fails on load; it did so before the MK2 changes. The check or the function is wrong, not investigated | Low | Open |
+| 1 | Dev-only self-check `checkPaths` failed on load: the check expected the wrong number | Low | Fixed 0.5.0 |
 | 2 | Engraving fill lines all run the same way, so half the travel is empty | Low | Open |
 
 ## Recent changes
 | Date | Change | Files |
 |------|--------|-------|
+| 2026-12-30 | Full review fixes, machine identification, real-shape trace, tests and CI, newest libraries; version 0.5.0 | src/*, src-tauri/*, tests/, .github/ |
 | 2026-12-22 | Send by USB cable and to a card, with a trace of the area first; version 0.4.0 | src/send.ts, src/gcode.ts, src-tauri/src/engine.rs, src-tauri/src/machine.rs |
 | 2026-12-22 | Real MK2 speeds and acceleration, power scaled with the speed cap, ASCII-only G-code | src/gcode.ts, src/main.ts |
 | 2026-12-22 | Machine record, focus test file, project docs | MACHINE.md, tools/, *.md |

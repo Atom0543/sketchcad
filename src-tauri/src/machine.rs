@@ -172,7 +172,7 @@ mod tests {
   #[test] #[ignore] fn live_fast_lines() {
     let m = Machine::default(); m.open(&std::env::var("LASER_PORT").expect("LASER_PORT")).unwrap();
     let until = |f: &dyn Fn(&View) -> bool| { let t = Instant::now(); while !f(&m.view().unwrap()) { assert!(t.elapsed().as_secs() < 60, "{}", m.view().unwrap().error); std::thread::sleep(Duration::from_millis(20)) } t.elapsed().as_secs_f32() };
-    until(&|v| v.ready); m.act(|e| e.home(Instant::now())).unwrap(); until(&|v| v.homed);
+    until(&|v| v.ready && v.task == crate::engine::Task::None); m.act(|e| e.home(Instant::now())).unwrap(); until(&|v| v.homed);
     let r = 0.5 / (std::f64::consts::TAU / 1000.0);
     let job: String = (0..=3000).map(|i| { let a = i as f64 * std::f64::consts::TAU / 1000.0; format!("G1 X{:.3} Y{:.3} F12000 S0\n", 100.0 - r * a.cos(), 100.0 + r * a.sin()) }).collect();
     let f = format!("G21\nG90\nM5\n{job}G0 X0 Y0\n"); m.act(move |e| e.frame(&f, &f, Instant::now())).unwrap();
@@ -182,7 +182,7 @@ mod tests {
   #[test] #[ignore] fn live_quick_resume() {
     let m = Machine::default(); m.open(&std::env::var("LASER_PORT").expect("LASER_PORT")).unwrap();
     let until = |what: &str, f: &dyn Fn(&View) -> bool| { let t = Instant::now(); loop { let v = m.view().unwrap(); if f(&v) { println!("{what} {:.1}s {} x{} [{}]", t.elapsed().as_secs_f32(), v.state, v.x, v.error); return v } assert!(t.elapsed().as_secs() < 40, "{what}: {} [{}]", v.state, v.error); std::thread::sleep(Duration::from_millis(20)) } };
-    until("connect", &|v| v.ready); m.act(|e| e.home(Instant::now())).unwrap(); until("home", &|v| v.homed);
+    until("connect", &|v| v.ready && v.task == crate::engine::Task::None); m.act(|e| e.home(Instant::now())).unwrap(); until("home", &|v| v.homed);
     let f = "G21\nG90\nM5\nG1 X200 F3000\nG1 X0\n"; m.act(move |e| e.frame(f, f, Instant::now())).unwrap();
     for _ in 0..3 {
       until("run", &|v| v.state == "Run" || v.error != ""); std::thread::sleep(Duration::from_millis(500));
@@ -194,12 +194,12 @@ mod tests {
   #[test] #[ignore] fn live() {
     let port = std::env::var("LASER_PORT").expect("LASER_PORT");
     let frame = "G21\nG90\nG54\nM5\nG0 X20 Y20\nG1 X120 F6000\nG1 Y80\nG1 X20\nG1 Y20\n";
-    let job = format!("G21\nG90\nG54\nM3 S0\n{}M5\nG0 X0 Y0\n", (0..150).map(|i| format!("G1 X{} Y{} F6000 S0\n", if i % 2 == 0 { 120 } else { 20 }, 20 + i / 4)).collect::<String>());
+    let job = format!("G21\nG90\nG54\nM3 S0\nG0 X20 Y20\n{}M5\nG0 X0 Y0\n", (0..150).map(|i| format!("G1 X{} Y{} F6000 S0\n", if i % 2 == 0 { 120 } else { 20 }, 20 + i / 4)).collect::<String>());
     let m = Machine::default();
     m.open(&port).unwrap();
     let wait = |what: &str, f: &dyn Fn(&View) -> bool, s: u64| { let t = Instant::now(); loop { let v = m.view().unwrap(); if f(&v) { println!("{what}: {:.1}s {} x{} y{} {}/{} err[{}]", t.elapsed().as_secs_f32(), v.state, v.x, v.y, v.sent, v.total, v.error); return v } assert!(t.elapsed().as_secs() < s, "{what} timed out: {} {}", v.state, v.error); std::thread::sleep(Duration::from_millis(50)) } };
     let free = |v: &View| v.task == crate::engine::Task::None;
-    wait("connect", &|v| v.ready, 5);
+    println!("{}", wait("connect", &|v| v.ready && free(v), 5).model);
     m.act(|e| e.home(Instant::now())).unwrap(); assert!(wait("home", &free, 60).homed);
     let (f, j) = (frame.to_string(), job.clone()); m.act(move |e| e.frame(&f, &j, Instant::now())).unwrap(); assert!(wait("frame", &free, 30).framed);
     let j = job.clone(); m.act(move |e| e.fire(&j, Instant::now())).unwrap();

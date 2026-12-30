@@ -18,7 +18,7 @@ import { toGcode, defaultOp, isCut, paths, testGcode, testCell, testBox, MACHINE
 import { MATERIALS, type Mat } from './materials'
 import { initSend } from './send'
 import { segCross, weldLast, faceAt, offsetPoly, circleSegHits } from './infer'
-import { type Laser, type Check, defaultLaser, kerfApply, hatchFills, checkPaths, sheetStats, laserColor } from './laser'
+import { type Laser, type Check, defaultLaser, kerfApply, joinLoops, kerfLayer, kerfLoose, hatchFills, checkPaths, sheetStats, laserColor } from './laser'
 
 type Tool = 'select' | 'eraser' | 'line' | 'rect' | 'circle' | 'poly' | 'offset' | 'fillet' | 'move' | 'tape' | 'protractor' | 'dim' | 'text' | 'leader' | 'place' | 'arc' | 'arc2' | 'arc3' | 'rotate' | 'scale' | 'pen' | 'penline' | 'pencil' | 'node' | 'reflect' | 'bucket' | 'stext' | 'radial' | 'radialR'
 type ToolBtn = Exclude<Tool, 'place'>
@@ -53,7 +53,7 @@ const T = {
     h_reflect0: 'Select shapes first. The mirror line follows the mouse (Tab = vertical / horizontal). Click to fix where it goes.',
     h_reflect1: 'Turn the line to the angle you want, then click. The arrow shows the side the reflection appears on. Ctrl = move instead of copy.',
     reflectSide: 'Reflection appears here',
-    autosaved: 'Auto-saved', recoverT: 'Recover unsaved work?', recover: 'Recover edited version', discard: 'Discard', recoverLast: 'Open last saved version', closeT: 'Save changes before closing?', closeMsg: 'This drawing has changes that are not saved.', dontSave: "Don't save", closeCancel: 'Cancel', editingGroup: 'Editing group (click empty space or Esc to leave)',
+    textSkip: 'Ordinary text is not cut or engraved. Use “Outline text (laser)” for letters the laser should make. Texts left out:', kerfLooseT: 'Kerf is not applied to lines that do not form a closed outline. Such lines:', compUsed: 'This component is still used', autosaved: 'Auto-saved', recoverT: 'Recover unsaved work?', recover: 'Recover edited version', discard: 'Discard', recoverLast: 'Open last saved version', closeT: 'Save changes to this drawing?', closeMsg: 'This drawing has changes that are not saved.', dontSave: "Don't save", closeCancel: 'Cancel', editingGroup: 'Editing group (click empty space or Esc to leave)',
     flipH: 'Flip left-right', flipV: 'Flip top-bottom', mirrorH: 'Mirror copy left-right', mirrorV: 'Mirror copy top-bottom', flipHint: 'Hold Ctrl to leave the original and make a mirrored copy.',
     editPts: 'Edit points', penline: 'Pen (straight lines)', pencil: 'Pencil (freehand)',
     h_penline0: 'Click to add corner points. Click the first point to close; Enter, double-click or right-click to finish.', h_penline1: 'Click to add corner points. Click the first point to close; Enter, double-click or right-click to finish.',
@@ -134,7 +134,7 @@ const T = {
     h_reflect0: 'เลือกชิ้นงานก่อน เส้นกระจกจะตามเมาส์ (Tab = สลับตั้ง/นอน) คลิกเพื่อกำหนดตำแหน่งเส้น',
     h_reflect1: 'หมุนเส้นไปมุมที่ต้องการแล้วคลิก ลูกศรบอกฝั่งที่ภาพสะท้อนจะออก · Ctrl = ย้ายแทนการคัดลอก',
     reflectSide: 'ภาพสะท้อนออกทางนี้',
-    autosaved: 'บันทึกอัตโนมัติ', recoverT: 'กู้คืนงานที่ยังไม่ได้บันทึก?', recover: 'กู้คืนงานที่แก้ค้างไว้', discard: 'ทิ้ง', recoverLast: 'เปิดไฟล์ที่บันทึกล่าสุด', closeT: 'บันทึกก่อนปิดไหม?', closeMsg: 'งานนี้มีการแก้ไขที่ยังไม่ได้บันทึก', dontSave: 'ไม่บันทึก', closeCancel: 'ยกเลิก', editingGroup: 'กำลังแก้ไขกลุ่ม (คลิกที่ว่างหรือกด Esc เพื่อออก)',
+    textSkip: 'ข้อความธรรมดาจะไม่ถูกตัดหรือสลัก ถ้าต้องการให้ใช้ “ตัวอักษรเส้น (ตัดเลเซอร์)” · ข้อความที่ถูกข้าม:', kerfLooseT: 'เส้นที่ไม่ได้ต่อกันเป็นรูปปิดจะไม่ถูกชดเชย kerf · จำนวนเส้น:', compUsed: 'คอมโพเนนต์นี้ยังถูกใช้อยู่', autosaved: 'บันทึกอัตโนมัติ', recoverT: 'กู้คืนงานที่ยังไม่ได้บันทึก?', recover: 'กู้คืนงานที่แก้ค้างไว้', discard: 'ทิ้ง', recoverLast: 'เปิดไฟล์ที่บันทึกล่าสุด', closeT: 'บันทึกงานนี้ก่อนไหม?', closeMsg: 'งานนี้มีการแก้ไขที่ยังไม่ได้บันทึก', dontSave: 'ไม่บันทึก', closeCancel: 'ยกเลิก', editingGroup: 'กำลังแก้ไขกลุ่ม (คลิกที่ว่างหรือกด Esc เพื่อออก)',
     flipH: 'พลิกซ้าย-ขวา', flipV: 'พลิกบน-ล่าง', mirrorH: 'คัดลอกแบบกระจก ซ้าย-ขวา', mirrorV: 'คัดลอกแบบกระจก บน-ล่าง', flipHint: 'กด Ctrl ค้างเพื่อเก็บต้นฉบับไว้และทำสำเนาแบบกระจก',
     editPts: 'แก้ไขจุด (ดัดเส้น)', penline: 'ปากกา (เส้นตรง)', pencil: 'ดินสอ (วาดอิสระ)',
     h_penline0: 'คลิกเพื่อวางจุดมุม · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ', h_penline1: 'คลิกเพื่อวางจุดมุม · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ',
@@ -208,7 +208,7 @@ let lastRise = 0
 let laser: Laser = defaultLaser()
 let check: Check | null = null // result of the last path check (drawn as rings)
 let marquee: { a: Pt; b: Pt; add: boolean } | null = null
-let editCtx: { id: string; saved: Shape[]; undo: string[]; redo: string[] } | null = null
+let editCtx: { id: string; saved: Shape[]; before: string; undo: string[]; redo: string[] } | null = null
 let hover = -1
 let tool: Tool = 'line'
 let start: Pt | null = null
@@ -501,15 +501,24 @@ function contains(s: Shape, p: Pt) {
 }
 
 // ---------- history ----------
-const snapshot = () => JSON.stringify(shapes)
+const snapshot = () => JSON.stringify({ shapes, defs, tags })
+const UNDO_MAX = 300 // each step is a full copy; without a limit a long session keeps growing
+function pushUndo(snap = snapshot()) { undoStack.push(snap); if (undoStack.length > UNDO_MAX) undoStack.shift(); redoStack.length = 0 }
+/** Components go back to their old contents; components and layers deleted since then come back. Names, colours and visibility are not undo steps, so they stay. */
+function restore(snap: string) {
+  const o = JSON.parse(snap) as { shapes: Shape[]; defs: typeof defs; tags: typeof tags }
+  shapes = o.shapes
+  for (const [id, d] of Object.entries(o.defs)) defs[id] = { ...d, name: defs[id]?.name ?? d.name }
+  o.tags.forEach((t, i) => { if (!tags.some((q) => q.id === t.id)) tags.splice(i, 0, t) })
+}
 function commitEdit(fn: () => void) {
   check = null
-  undoStack.push(snapshot()); redoStack.length = 0
+  pushUndo()
   fn()
   refresh()
 }
-function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); shapes = JSON.parse(undoStack.pop()!); setSel([]); reveal = -1; cancel(); refresh() }
-function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); shapes = JSON.parse(redoStack.pop()!); setSel([]); reveal = -1; cancel(); refresh() }
+function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()!); setSel([]); reveal = -1; cancel(); refresh() }
+function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()!); setSel([]); reveal = -1; cancel(); refresh() }
 function cancel() {
   start = null; dimB = null; dimEnd = null; filletIdx = -1; fcor = null; moveSet = []; offsetIdx = -1; marquee = null; apts = []; penNodes = []; penDrag = false; free = null; nodeDrag = null; segDrag = null; nodeSel = -1; tapeEdge = null; tapeHover = null; arcSweep = 0; arcEnd = null; radialIdx = -1; touched = []; refEdges = []; infer = []
   prot = []; protRes = null; tapeRes = null; check = null; typed = ''; typedAng = ''; angMode = false; hideTextBox()
@@ -853,7 +862,7 @@ const label = (mm: number) => fmt(mm)
 /** What leaves the app: components expanded, hidden layers and sheet frames dropped, kerf applied if the user turned it on. */
 const outShapes = (): Shape[] => {
   const l = flat(shapes).filter((s) => !(s.t === 'rect' && s.sheet))
-  return laser.on ? hatchFills(kerfApply(l, laser), laser.fillGap) : l
+  return laser.on ? hatchFills(kerfApply(joinLoops(l, laser), laser), laser.fillGap) : l
 }
 /** Pieces that can go on separate pages: each group, each component copy, and everything else together. */
 function outUnits(): Unit[] {
@@ -868,9 +877,10 @@ function outUnits(): Unit[] {
     } else parts[0].shapes.push(s)
   }
   parts.push(...groups.values())
-  const all = parts.flatMap((u) => u.shapes), done = laser.on ? hatchFills(kerfApply(all, laser), laser.fillGap) : all
+  if (laser.on) for (const u of parts) u.shapes = joinLoops(u.shapes, laser)
+  const all = parts.flatMap((u) => u.shapes), done = laser.on ? kerfApply(all, laser) : all // same length as `all`; fill lines are added per piece, after the split
   let k = 0
-  return parts.map((u) => ({ ...u, shapes: done.slice(k, (k += u.shapes.length)) })).filter((u) => u.shapes.length || parts.length === 1)
+  return parts.map((u) => { const mine = done.slice(k, (k += u.shapes.length)); return { ...u, shapes: laser.on ? hatchFills(mine, laser.fillGap) : mine } }).filter((u) => u.shapes.length || parts.length === 1)
 }
 const outColor = () => (laser.on && laser.colors ? laserColor : null)
 const ACI = ['', '#e53935', '#f9a825', '#43a047', '#00acc1', '#1e88e5', '#d81b60', ''] // layer colours (AutoCAD index 1-6); 0 and 7 follow the theme
@@ -1289,7 +1299,7 @@ function hint() {
 type MI = { k?: Key; run?: () => void; hint?: string; sep?: true; panel?: string; label?: () => string }
 const MENUS: { k: Key; items: MI[] }[] = [
   { k: 'mFile', items: [
-    { k: 'new', run: newDoc }, { k: 'open', run: () => chooseFile('open'), hint: 'Ctrl+O' }, { k: 'importf', run: () => chooseFile('import') }, { sep: true },
+    { k: 'new', run: () => void newDoc() }, { k: 'open', run: () => chooseFile('open'), hint: 'Ctrl+O' }, { k: 'importf', run: () => chooseFile('import') }, { sep: true },
     { k: 'save', run: () => void saveProject(), hint: 'Ctrl+S' }, { k: 'saveAs', run: () => void saveProject(true), hint: 'Ctrl+Shift+S' }, { sep: true },
     { k: 'exDxf', run: () => exportText(toDxf(outShapes().filter((s) => !s.fo)), 'drawing.dxf', 'application/dxf') },
     { k: 'exGcode', run: () => openJob() },
@@ -1376,7 +1386,7 @@ function buildProps() {
   if (!s) { props.innerHTML = `<p class="empty">${tr('empty')}</p>`; return }
   const fillRow = fillable(s) ? `<label>${tr('fillL')}<span class="fillrow"><input type="color" data-f="fillc" value="${/^#[0-9a-f]{6}$/i.test(s.fill ?? '') ? s.fill : '#1e88e5'}"><button class="btn" data-f="fillx">${tr('noFill')}</button></span></label>` : ''
   const inkRow = s.t === 'text' || s.t === 'dim' ? `<label>${tr('colorL')}<span class="fillrow"><input type="color" data-f="inkc" value="${/^#[0-9a-f]{6}$/i.test(s.color ?? '') ? s.color : '#222222'}"><button class="btn" data-f="inkx">${tr('colorAuto')}</button></span></label>` : ''
-  const tagSel = `<label>${tr('tagL')}<select data-f="tag">${tags.map((t) => `<option value="${t.id}"${tagOf(s).id === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
+  const tagSel = `<label>${tr('tagL')}<select data-f="tag">${tags.map((t) => `<option value="${esc(t.id)}"${tagOf(s).id === t.id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
   let h = ''
   if (selSet.size > 1) { h = `<p class="note">${selSet.size} ${tr('nSel')}</p>` + fillRow + tagSel; wireProps(); return }
   if (s.t === 'line') {
@@ -1386,7 +1396,7 @@ function buildProps() {
   else if (s.t === 'circle') h += field('diameter', 'd', s.r * 2)
   else if (s.t === 'arc') h += field('radius', 'r', s.r) + `<label>${tr('startAng')}<input data-f="a0" value="${+deg(s.a0).toFixed(3)}"></label><label>${tr('endAng')}<input data-f="a1" value="${+deg(s.a0 + sweepOf(s)).toFixed(3)}"></label>`
   else if (s.t === 'poly') h += field('flat', 'flat', s.ap * 2) + `<label>${tr('sides')}<input data-f="n" value="${s.n}" inputmode="numeric"></label>`
-  else if (s.t === 'text') h += inkRow + `<label>${tr('content')}<input data-f="s" value="${s.s.replace(/"/g, '&quot;')}"></label>` + field('size', 'size', s.size)
+  else if (s.t === 'text') h += inkRow + `<label>${tr('content')}<input data-f="s" value="${esc(s.s)}"></label>` + field('size', 'size', s.size)
   else if (s.t === 'dim') h += inkRow + ((s.kind === 'diam' || s.kind === 'rad') ? `<label>${tr('dimAsL')}<select data-f="dkind"><option value="diam"${s.kind === 'diam' ? ' selected' : ''}>${tr('diameter')} (Ø)</option><option value="rad"${s.kind === 'rad' ? ' selected' : ''}>${tr('radius')} (R)</option></select></label>` : '') + field('offsetf', 'off', s.off) + field('size', 'size', s.size)
   else if (s.t === 'pl') h += `<p class="note">${tr('vertices')}: ${s.pts.length} · ${s.closed ? tr('closedL') : tr('openL')}</p>`
   else if (s.t === 'bz') h += `<p class="note">${tr('nodesL')}: ${s.nodes.length} · ${s.closed ? tr('closedL') : tr('openL')}</p>`
@@ -1494,7 +1504,7 @@ async function saveBlob(b: Blob, name: string) { // asks where to save when the 
 const exportText = (text: string, name: string, type: string) => (shapes.length ? saveBlob(new Blob([text], { type }), name) : toast(tr('nothing')))
 let fileHandle: FileSystemFileHandle | null = null // the .sketchcad this drawing was opened from / last saved to: plain Save writes straight back to it
 async function saveProject(as = false) {
-  const blob = new Blob([toProject(shapes, unit, laser)], { type: 'application/json' })
+  const blob = new Blob([snapshotProject()], { type: 'application/json' })
   const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<FileSystemFileHandle> }
   if (w.showSaveFilePicker) {
     try {
@@ -1507,7 +1517,9 @@ async function saveProject(as = false) {
 }
 function deleteSel() { if (selSet.size) { const del = selSet; commitEdit(() => (shapes = shapes.filter((_, i) => !del.has(i)))); setSel([]); refresh() } }
 function clearGuides() { if (shapes.some((s) => s.t === 'guide')) commitEdit(() => (shapes = shapes.filter((s) => s.t !== 'guide'))) }
-function newDoc() { cancel(); commitEdit(() => { shapes = [] }); setSel([]); fileHandle = null; markClean(); refresh() }
+/** Finish component / group editing: the drawing itself is back in `shapes`. */
+function endEdit() { if (openGroup) leaveGroup(); if (editCtx) doneEdit() }
+async function newDoc() { if (!(await okToReplace())) return; endEdit(); cancel(); commitEdit(() => { shapes = [] }); setSel([]); fileHandle = null; markClean(); refresh() }
 const fileIn = $<HTMLInputElement>('file')
 let fileMode: 'open' | 'import' = 'open'
 async function chooseFile(mode: 'open' | 'import') {
@@ -1516,7 +1528,7 @@ async function chooseFile(mode: 'open' | 'import') {
     try {
       const [h] = await w.showOpenFilePicker({ types: [{ description: 'SketchCAD / DXF / SVG', accept: { 'application/octet-stream': ['.sketchcad', '.json', '.dxf', '.svg', '.dwg'] } }] })
       const f = await h.getFile()
-      await ingest(f, 'open')
+      if (!(await okToReplace()) || !(await ingest(f, 'open'))) return
       fileHandle = /\.(sketchcad|json)$/i.test(f.name) ? h : null // a DXF / SVG opened is saved as a new .sketchcad
       return
     } catch (e) { if ((e as Error).name === 'AbortError') return }
@@ -1525,15 +1537,17 @@ async function chooseFile(mode: 'open' | 'import') {
   fileIn.accept = mode === 'open' ? '.sketchcad,.json,.dxf,.svg,.dwg' : '.dxf,.svg,.png,.jpg,.jpeg,.webp,.dwg'
   fileIn.value = ''; fileIn.click()
 }
-fileIn.onchange = () => { const f = fileIn.files?.[0]; if (f) { if (fileMode === 'open') fileHandle = null; void ingest(f, fileMode) } }
+fileIn.onchange = async () => { const f = fileIn.files?.[0], mode = fileMode; if (!f || (mode === 'open' && !(await okToReplace()))) return; if ((await ingest(f, mode)) && mode === 'open') fileHandle = null }
 const readDataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = rej; r.readAsDataURL(f) })
-async function ingest(f: File, mode: 'open' | 'import') {
+async function ingest(f: File, mode: 'open' | 'import'): Promise<boolean> { // true = the file is in
   const ext = f.name.split('.').pop()!.toLowerCase()
   try {
-    let add: Shape[] = [], note = ''
-    if (ext === 'dwg') return toast(tr('dwgNote'))
+    let add: Shape[] = [], note = '', undoSnap = ''
+    if (ext === 'dwg') { toast(tr('dwgNote')); return false }
     if (ext === 'sketchcad' || ext === 'json') {
       const p = parseProject(await f.text())
+      if (!p.shapes.length) throw new Error('empty')
+      if (mode === 'open') { endEdit(); undoSnap = snapshot() }
       Object.assign(images, p.images); add = p.shapes
       if (mode === 'open') { for (const k of Object.keys(defs)) delete defs[k]; tags.splice(0, tags.length, ...p.tags); activeTag = tags[0].id }
       else for (const t of p.tags) if (!tags.some((q) => q.id === t.id)) tags.push(t)
@@ -1549,14 +1563,17 @@ async function ingest(f: File, mode: 'open' | 'import') {
       const id = uid(); images[id] = url
       const k = 25.4 / 96 // assume 96 dpi; resize later in the properties panel
       add = [{ t: 'image', x: 0, y: 0, w: im.naturalWidth * k, h: im.naturalHeight * k, img: id, op: 0.5 }]
-    } else return toast(`${tr('unsupported')}: .${ext}`)
-    if (!add.length) return toast(`${tr('badFile')}: ${f.name}`)
+    } else { toast(`${tr('unsupported')}: .${ext}`); return false }
+    if (!add.length) { toast(`${tr('badFile')}: ${f.name}`); return false }
+    if (mode === 'open') endEdit()
     cancel()
     commitEdit(() => { shapes = mode === 'open' ? add : [...shapes, ...add] }); setSel([])
+    if (undoSnap) undoStack[undoStack.length - 1] = undoSnap // taken before the layers and components were replaced
     if (mode === 'open') markClean()
     zoomExtents()
     toast(`${tr('imported')} ${add.length} ${tr('shapesW')}${note}`)
-  } catch (e) { toast(`${tr('badFile')}: ${f.name} (${(e as Error).message})`) }
+    return true
+  } catch (e) { toast(`${tr('badFile')}: ${f.name} (${(e as Error).message})`); return false }
 }
 const page = initPage({ units: outUnits, color: outColor, label, t: trs, toast, save: saveBlob })
 function exportPng() {
@@ -1592,7 +1609,7 @@ function markErase(p: Pt) {
 function applyErase() {
   const pts = erasePts; erasePts = []; eraseGhosts = []
   if (!pts.length) return draw()
-  undoStack.push(snapshot()); redoStack.length = 0
+  pushUndo()
   for (const p of pts) {
     const i = pick(p)
     if (i < 0) continue
@@ -1706,12 +1723,12 @@ cv.addEventListener('pointerdown', (e) => {
       if (hit) {
         nodeSel = hit.i
         if (clicks === 2 && hit.kind === 'p') { commitEdit(() => (shapes[sel] = toggleSmooth(s, hit.i))); return }
-        undoStack.push(snapshot()); redoStack.length = 0; nodeDrag = { kind: hit.kind, i: hit.i }
+        pushUndo(); nodeDrag = { kind: hit.kind, i: hit.i }
         return refresh()
       }
       const n = nearestOnBz(s, p)
       if (n && n.d * view.s < 10) {
-        undoStack.push(snapshot()); redoStack.length = 0
+        pushUndo()
         if (e.altKey) { // Alt+drag: bend the line directly, no new point
           segDrag = { seg: n.seg, t: Math.min(0.88, Math.max(0.12, n.t)), base: s.nodes.map((q) => ({ ...q })) }
           nodeSel = -1; return refresh()
@@ -1885,7 +1902,7 @@ window.addEventListener('keydown', (e) => {
   ctrl = e.ctrlKey; shift = e.shiftKey
   const inField = (e.target as HTMLElement).matches('input, select, textarea')
   if (inField && e.key !== 'Escape') return
-  if ($<HTMLDialogElement>('pg').open || $<HTMLDialogElement>('pngd').open) return
+  if (document.querySelector('dialog[open]')) { if (e.ctrlKey && /^[sop]$/i.test(e.key)) e.preventDefault(); return } // the drawing behind a window must not react
   const k = e.key
   if (e.ctrlKey && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return }
   if (e.ctrlKey && k.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
@@ -2047,7 +2064,9 @@ function quickEdit() {
 
 // ---------- auto-save and recovery ----------
 const docShapes = () => (editCtx ? editCtx.saved : shapes)
-const snapshotProject = () => toProject(docShapes(), unit, laser)
+/** Components as they would be if the one being edited were finished now. */
+const docDefs = () => (editCtx ? { ...defs, [editCtx.id]: { ...defs[editCtx.id], shapes: compShapes() } } : defs)
+const snapshotProject = () => toProject(docShapes(), unit, laser, docDefs())
 let cleanData = '' // what the last saved / opened / new document looked like
 let lastWritten = ''
 let asTimer = 0
@@ -2068,6 +2087,7 @@ async function autosave() {
   } catch { $('asv').textContent = '' }
 }
 function applyProjectOpen(p: Project) {
+  endEdit()
   Object.assign(images, p.images)
   for (const k of Object.keys(defs)) delete defs[k]
   tags.splice(0, tags.length, ...p.tags); activeTag = tags[0].id
@@ -2103,7 +2123,11 @@ const isDirty = () => snapshotProject() !== cleanData
 async function askClose(): Promise<boolean> { // true = go ahead and close
   if (recoveryPending) return true // an unanswered recovery offer must survive
   const exit = async () => { clearTimeout(asTimer); try { await kvSet('autosave', { ts: Date.now(), dirty: false, n: 0, data: '' }) } catch { /* ignore */ } return true }
-  if (!isDirty()) return exit()
+  return (await okToReplace()) ? exit() : false
+}
+/** Unsaved changes: ask what to do with them. true = go ahead. */
+async function okToReplace(): Promise<boolean> {
+  if (!isDirty()) return true
   const dlg = $<HTMLDialogElement>('closd')
   if (dlg.open) return false
   const choice = await new Promise<'save' | 'no' | 'cancel'>((res) => {
@@ -2113,8 +2137,8 @@ async function askClose(): Promise<boolean> { // true = go ahead and close
   })
   dlg.close()
   if (choice === 'cancel') return false
-  if (choice === 'save') { await saveProject(); if (isDirty()) return false } // save dialog cancelled: stay open
-  return exit()
+  if (choice === 'save') { await saveProject(); if (isDirty()) return false } // save dialog cancelled: stay
+  return true
 }
 if ('__TAURI_INTERNALS__' in window) {
   const win = getCurrentWindow()
@@ -2221,18 +2245,23 @@ function startPlace(id: string) { cancel(); setSel([]); tool = 'place'; placeDef
 function editDef(id: string) {
   if (editCtx || !defs[id]) return
   cancel()
-  editCtx = { id, saved: shapes, undo: [...undoStack], redo: [...redoStack] }
+  editCtx = { id, saved: shapes, before: snapshot(), undo: [...undoStack], redo: [...redoStack] }
   shapes = JSON.parse(JSON.stringify(defs[id].shapes)) as Shape[]
   undoStack.length = 0; redoStack.length = 0; setSel([])
   $('editname').textContent = `${tr('editing')}: ${defs[id].name}`; $('editbar').hidden = false
   refresh()
 }
+const compShapes = () => shapes.filter((s) => s.t !== 'guide' && s.t !== 'image')
 function doneEdit() {
   if (openGroup) return leaveGroup()
   if (!editCtx) return
-  defs[editCtx.id].shapes = shapes.filter((s) => s.t !== 'guide' && s.t !== 'image')
+  const was = JSON.stringify((JSON.parse(editCtx.before) as { defs: typeof defs }).defs[editCtx.id]?.shapes)
+  if (!defs[editCtx.id]) defs[editCtx.id] = { name: tr('component'), shapes: [] }
+  defs[editCtx.id].shapes = compShapes()
+  const changed = JSON.stringify(defs[editCtx.id].shapes) !== was, before = editCtx.before
   shapes = editCtx.saved
   undoStack.splice(0, undoStack.length, ...editCtx.undo); redoStack.splice(0, redoStack.length, ...editCtx.redo)
+  if (changed) pushUndo(before)
   editCtx = null; $('editbar').hidden = true; setSel([]); refresh()
 }
 $('editdone').onclick = doneEdit
@@ -2247,7 +2276,7 @@ const IC = {
 const ico = (k: keyof typeof IC) => `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`
 const COLN = { en: ['Auto', 'Red', 'Yellow', 'Green', 'Cyan', 'Blue', 'Magenta'], th: ['อัตโนมัติ', 'แดง', 'เหลือง', 'เขียว', 'ฟ้า', 'น้ำเงิน', 'ม่วงแดง'] }
 function renderTags(b: HTMLElement) {
-  b.innerHTML = tags.map((t) => `<div class="tagrow" data-t="${t.id}">
+  b.innerHTML = tags.map((t) => `<div class="tagrow" data-t="${esc(t.id)}">
     <div class="row"><input type="radio" name="activeTag" data-a="act" title="${tr('activeTag')}"${t.id === activeTag ? ' checked' : ''}>
       <input data-a="name" value="${esc(t.name)}">
       ${tags.length > 1 ? '<button class="btn" data-a="del" title="×">×</button>' : ''}</div>
@@ -2283,9 +2312,10 @@ function renderTags(b: HTMLElement) {
   }
 }
 function renderComps(b: HTMLElement) {
-  const count = (id: string) => shapes.filter((s) => s.t === 'inst' && s.def === id).length
+  const all = [...docShapes(), ...(editCtx ? shapes : []), ...Object.values(defs).flatMap((d) => d.shapes)] // copies inside other components count too
+  const count = (id: string) => all.filter((s) => s.t === 'inst' && s.def === id).length
   b.innerHTML = `<div class="btnrow"><button class="btn" data-a="make">${tr('makeComp')}</button><button class="btn" data-a="group">${tr('group')}</button><button class="btn" data-a="ungroup">${tr('ungroup')}</button><button class="btn" data-a="explode">${tr('explode')}</button></div>`
-    + (Object.keys(defs).length ? Object.entries(defs).map(([id, d]) => `<div class="row" data-d="${id}"><input data-a="rename" value="${esc(d.name)}"><span class="cnt">×${count(id)}</span><button class="btn" data-a="ins">${tr('insert')}</button><button class="btn" data-a="edit">${tr('editComp')}</button><button class="btn" data-a="del" title="×"${count(id) ? ' disabled' : ''}>×</button></div>`).join('')
+    + (Object.keys(defs).length ? Object.entries(defs).map(([id, d]) => `<div class="row" data-d="${esc(id)}"><input data-a="rename" value="${esc(d.name)}"><span class="cnt">×${count(id)}</span><button class="btn" data-a="ins">${tr('insert')}</button><button class="btn" data-a="edit">${tr('editComp')}</button><button class="btn" data-a="del" title="×"${count(id) ? ' disabled' : ''}>×</button></div>`).join('')
       : `<p class="note">${tr('noComps')}</p>`)
   b.onclick = (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')
@@ -2297,7 +2327,7 @@ function renderComps(b: HTMLElement) {
     else if (a === 'explode') explode()
     else if (a === 'ins') startPlace(id)
     else if (a === 'edit') editDef(id)
-    else if (a === 'del') { delete defs[id]; refresh() }
+    else if (a === 'del') { if (count(id) || editCtx?.id === id) return toast(tr('compUsed')); commitEdit(() => { delete defs[id] }) }
   }
   b.onchange = (e) => {
     const el = e.target as HTMLInputElement, id = (el.closest('[data-d]') as HTMLElement | null)?.dataset.d
@@ -2336,7 +2366,7 @@ function openSvg() {
   const l = outShapes(), used = tags.filter((t) => l.some((q) => tagOf(q) === t))
   if (!used.length) return toast(tr('nothing'))
   svgD.innerHTML = `<h2>${tr('exSvg')}</h2><p class="note">${tr('svgPick')}</p>
-    ${used.map((t) => `<label class="chk"><input type="checkbox" data-t="${t.id}" checked><span><span class="sw" style="background:${ACI[t.color] || 'var(--ink)'}"></span> ${esc(t.name)}</span></label>`).join('')}
+    ${used.map((t) => `<label class="chk"><input type="checkbox" data-t="${esc(t.id)}" checked><span><span class="sw" style="background:${ACI[t.color] || 'var(--ink)'}"></span> ${esc(t.name)}</span></label>`).join('')}
     <div class="dlgbtns"><button class="btn" data-a="close">${tr('cancelL')}</button><button class="btn primary" data-a="go">${tr('exSvg')}</button></div>`
   svgD.showModal()
 }
@@ -2382,7 +2412,8 @@ function jobTurn(deg: number, abs = false) {
   renderJob()
 }
 const jobSheet = () => jobPlaced().find((q): q is Rect => q.t === 'rect' && !!q.sheet)
-const jobShapes = () => hatchFills(kerfApply(flat(jobPlaced()).filter((q) => !(q.t === 'rect' && q.sheet)), laser), laser.fillGap).filter((q) => paths(q).length)
+const jobJoined = () => joinLoops(flat(jobPlaced()).filter((q) => !(q.t === 'rect' && q.sheet)), laser)
+const jobShapes = () => hatchFills(kerfApply(jobJoined(), laser), laser.fillGap).filter((q) => paths(q).length)
 type Piece = { k: string; b: Box; sheet: boolean }
 function jobPieces(): Piece[] {
   const by = new Map<string, Shape[]>(), placed = jobPlaced()
@@ -2455,7 +2486,7 @@ function testPanel(num: (a: string, v: number, min: number, step?: number) => st
 function renderJob() {
   const list = jobShapes(), sheet = jobSheet(), bed = bedBox(), g = toGcode(list, laser.smax, { x: bed.x0, y: bed.y0 }, airOf())
   const used = tags.filter((t) => list.some((q) => tagOf(q) === t)), m = allMats().find((q) => q.name === matSel)
-  const offBed = outside(g.box, bed)
+  const offBed = outside(g.box, bed), noText = flat(shapes).filter((q) => q.t === 'text').length, loose = kerfLoose(jobJoined(), laser)
   const num = (a: string, v: number, min: number, step = 1) => `<input data-a="${a}" type="number" min="${min}" step="${step}" value="${v}">`
   const out = sheet && outside(g.box, { x0: sheet.x, y0: sheet.y, x1: sheet.x + sheet.w, y1: sheet.y + sheet.h })
   jobD.innerHTML = `<h2>${tr('jobT')}</h2><div class="pgwrap"><div class="jobset">
@@ -2466,9 +2497,9 @@ function renderJob() {
     <h3 class="sub">${tr('layersT')}</h3>
     <table><tr><th></th><th>${tr('onL')}</th><th></th><th>${tr('powerL')}</th><th>${tr('speedL')}</th><th>${tr('passesL')}</th>${laser.air ? `<th>${tr('airCol')}</th>` : ''}</tr>
     ${used.map((t) => { const o = t.op ?? defaultOp(isCut(t)); return `<tr><td><span class="sw" style="background:${ACI[t.color] || 'var(--ink)'}"></span> ${esc(t.name)}</td>
-      <td><input type="checkbox" data-a="op:${t.id}:skip"${o.skip ? '' : ' checked'}></td>
-      <td><select data-a="op:${t.id}:mode"><option value="cut"${isCut(t) ? ' selected' : ''}>${tr('modeCut')}</option><option value="engrave"${isCut(t) ? '' : ' selected'}>${tr('modeEng')}</option></select></td>
-      <td>${num(`op:${t.id}:power`, o.power, 0)}</td><td>${num(`op:${t.id}:speed`, o.speed, 1)}</td><td>${num(`op:${t.id}:passes`, o.passes, 1)}</td>${laser.air ? `<td><input type="checkbox" data-a="op:${t.id}:air"${o.air === false ? '' : ' checked'}></td>` : ''}</tr>` }).join('')}</table>
+      <td><input type="checkbox" data-a="op:${esc(t.id)}:skip"${o.skip ? '' : ' checked'}></td>
+      <td><select data-a="op:${esc(t.id)}:mode"><option value="cut"${isCut(t) ? ' selected' : ''}>${tr('modeCut')}</option><option value="engrave"${isCut(t) ? '' : ' selected'}>${tr('modeEng')}</option></select></td>
+      <td>${num(`op:${esc(t.id)}:power`, o.power, 0)}</td><td>${num(`op:${esc(t.id)}:speed`, o.speed, 1)}</td><td>${num(`op:${esc(t.id)}:passes`, o.passes, 1)}</td>${laser.air ? `<td><input type="checkbox" data-a="op:${esc(t.id)}:air"${o.air === false ? '' : ' checked'}></td>` : ''}</tr>` }).join('')}</table>
     <label>${tr('fillGapL')}${num('fillGap', laser.fillGap, 0.02, 0.01)}</label>
     <label class="chk"><input type="checkbox" data-a="kerfOn"${laser.kerfOn ? ' checked' : ''}><span>${tr('kerfOn')}</span></label>
     ${laser.kerfOn ? `<label>${tr('kerfMm')}${num('kerf', laser.kerf, 0, 0.05)}</label>` : ''}
@@ -2485,6 +2516,7 @@ function renderJob() {
     <div class="btnrow"><button class="btn" data-a="machSet">${tr('machSet')}</button></div><p class="note">${tr('machInfo')}</p></details>
     <p class="note">${tr('jobTime')}: ${Math.floor(g.minutes)}:${String(Math.round((g.minutes % 1) * 60)).padStart(2, '0')} · ${tr('jobSize')}: ${fmt(g.box.x1 - g.box.x0)} × ${fmt(g.box.y1 - g.box.y0)} ${unit}</p>
     ${offBed ? `<p class="note warn">${tr('bedOut')}</p>` : ''}${out ? `<p class="note warn">${tr('bedBig')}</p>` : ''}
+    ${noText ? `<p class="note warn">${tr('textSkip')} ${noText}</p>` : ''}${loose ? `<p class="note warn">${tr('kerfLooseT')} ${loose}</p>` : ''}
     <p class="note">${tr('jobHint')}</p>
   </div><canvas id="jobcv" width="640" height="560"></canvas></div>
   <div class="dlgbtns"><button class="btn" data-a="close">${tr('cancelL')}</button><button class="btn" data-a="go"${offBed ? ' disabled' : ''}>${tr('go')}</button><button class="btn" data-a="goCard"${offBed ? ' disabled' : ''}>${tr('viaCard')}</button><button class="btn primary" data-a="goUsb"${offBed ? ' disabled' : ''}>${tr('viaUsb')}</button></div>`
@@ -2532,7 +2564,7 @@ jobD.addEventListener('change', (e) => {
   else if (a === 't:cut') laser.test = testDefaults(el.value === 'cut')
   else if (a.startsWith('t:')) { const k = a.slice(2) as keyof Test; (jobTest() as Record<string, unknown>)[k] = Math.max(k === 'x' || k === 'y' ? 0 : 1, +el.value || 0) }
   else if (a.startsWith('op:')) {
-    const [, id, f] = a.split(':'), t = tags.find((q) => q.id === id)
+    const f = a.slice(a.lastIndexOf(':') + 1), id = a.slice(3, a.lastIndexOf(':')), t = tags.find((q) => q.id === id)
     if (!t) return
     const o = { ...(t.op ?? defaultOp(isCut(t))) }
     if (f === 'skip') o.skip = !(el as HTMLInputElement).checked
@@ -2557,7 +2589,7 @@ jobD.addEventListener('click', (e) => {
     if (outside(b, { x0: 0, y0: 0, x1: laser.bedW, y1: laser.bedH })) return toast(tr('testOut'))
     const g = testGcode(T, laser.smax, laser.fillGap, airOf()), name = `test-${T.cut ? 'cut' : 'engrave'}`
     if (a === 'testGo') exportText(g.text, `${name}.nc`, 'text/plain')
-    else void send.open(a === 'testUsb' ? 'usb' : 'card', { ...g, name, bedW: laser.bedW, bedH: laser.bedH })
+    else void send.open(a === 'testUsb' ? 'usb' : 'card', { ...g, name, bedW: laser.bedW, bedH: laser.bedH, smax: laser.smax })
   }
   else if (a === 'rmMat') { userMats = userMats.filter((m) => m.name !== matSel); matSel = ''; void kvSet('userMaterials', userMats); renderJob() }
   else if (a === 'saveMat') {
@@ -2568,7 +2600,7 @@ jobD.addEventListener('click', (e) => {
   } else if (a === 'go' || a === 'goUsb' || a === 'goCard') {
     const g = toGcode(jobShapes(), laser.smax, { x: laser.bx!, y: laser.by! }, airOf())
     if (outside(g.box, bedBox())) return toast(tr('bedOut'))
-    if (a !== 'go') return void send.open(a === 'goUsb' ? 'usb' : 'card', { text: g.text, minutes: g.minutes, name: jobName(), bedW: laser.bedW, bedH: laser.bedH })
+    if (a !== 'go') return void send.open(a === 'goUsb' ? 'usb' : 'card', { text: g.text, minutes: g.minutes, name: jobName(), bedW: laser.bedW, bedH: laser.bedH, smax: laser.smax })
     jobD.close()
     exportText(g.text, 'drawing.nc', 'text/plain')
   }
@@ -2578,13 +2610,13 @@ function renderLaser(b: HTMLElement) {
   const chk = (a: string, on: boolean, text: string) => `<label class="chk"><input type="checkbox" data-a="${a}"${on ? ' checked' : ''}><span>${text}</span></label>`
   let h = chk('on', laser.on, tr('laserOn'))
   if (laser.on) {
-    const kt = laser.kerfTag || tags.find((t) => t.name === 'Cut')?.id || '0'
+    const kt = kerfLayer(laser)
     h += chk('colors', laser.colors, tr('laserColors'))
       + `<div class="btnrow"><button class="btn" data-a="cut">${tr('setCut')}</button><button class="btn" data-a="eng">${tr('setEngrave')}</button><button class="btn" data-a="score">${tr('setScore')}</button></div>`
       + chk('kerfOn', laser.kerfOn, tr('kerfOn'))
       + `<label>${tr('kerfMm')}<input data-a="kerf" type="number" min="0" step="0.05" value="${laser.kerf}"></label>`
       + `<label>${tr('fillGapL')}<input data-a="fillGap" type="number" min="0.02" step="0.01" value="${laser.fillGap}"></label>`
-      + `<label>${tr('kerfTagL')}<select data-a="kerfTag">${tags.map((t) => `<option value="${t.id}"${t.id === kt ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
+      + `<label>${tr('kerfTagL')}<select data-a="kerfTag">${tags.map((t) => `<option value="${esc(t.id)}"${t.id === kt ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
       + `<div class="btnrow"><button class="btn" data-a="check">${tr('checkBtn')}</button></div>`
       + (check ? `<p class="note">${check.open.length || check.dup.length ? `${check.open.length} ${tr('checkRes')} · ${check.dup.length} ${tr('checkDup')}` : tr('checkOk')}</p>` : '')
       + `<h3 class="sub">${tr('sheetT')}</h3>`

@@ -6,6 +6,8 @@ The app's copy of these values is `MACHINE` in `src/gcode.ts`; if a setting belo
 ## Identity (`$I`)
 AlgoLaser Alpha MK2, board MK2 V4.0, grblHAL 1.1f (20220325, build 20240724), ESP32-S3, USB 115200 baud (was COM14).
 
+From 0.5.0 the app itself reads `$I` and `$$` when it connects (read only) and compares them with this record. The exact text of the `$I` answer was not written down: **TBD (needs confirmation)**.
+
 ## Values the app uses
 
 | Item | Setting | Machine | App before | App now |

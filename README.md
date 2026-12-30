@@ -14,18 +14,19 @@ Windows 10/11 (needs Microsoft Edge WebView2, already present on most PCs). Use 
 - Files: open / import DXF, SVG, PNG; save `.sketchcad`; export DXF, SVG, PNG, PDF (page setup, several pages)
 - Laser options (opt-in): layer colours, kerf, path check, material sheet
 - Laser job window: G-code for the AlgoLaser Alpha MK2, with values read from the machine ([MACHINE.md](MACHINE.md))
-- Send to the laser by USB cable (home, trace the area with the beam off, then fire) or save a trace file + job file to a card
+- Send to the laser by USB cable (checks the machine model, home, trace the area or the real shape with the beam off, then fire) or save a trace file + job file to a card
 - Auto-save with recovery
 
 ## Run
 
     npm install
     npm run dev          # browser at http://localhost:5173
+    npm test             # laser output and file formats
 
-## Build the Windows app (needs Rust + MSVC build tools + WebView2)
+## Build the Windows app (needs Rust 1.92+ and MSVC build tools + WebView2)
 
     npx tauri build --no-bundle    # -> src-tauri/target/release/SketchCAD.exe
 
 ## Fonts
 
-Bundled outline-text fonts are SIL Open Font License 1.1: Caveat, Sarabun, Prompt, Noto Sans Thai, Kanit (from Google Fonts). Text shaping uses HarfBuzz (harfbuzzjs, MIT).
+License texts are in `public/licenses/`. Bundled outline-text fonts are SIL Open Font License 1.1: Caveat, Sarabun, Prompt, Noto Sans Thai, Kanit (from Google Fonts). Text shaping uses HarfBuzz (harfbuzzjs, MIT).

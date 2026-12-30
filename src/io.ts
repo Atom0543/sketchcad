@@ -1,36 +1,62 @@
 // File formats: DXF / SVG in and out, plus the app's own project file.
 import type { Laser } from './laser'
-import { type Pt, type Shape, type Pl, type Tag, polyVerts, plEdges, dimGeom, leaderLines, bounds, deg, dist, images, defs, tags, tagOf, sweepOf, arcAt, bzFlatten, bzSegs, dimText } from './geom'
+import { type Pt, type Shape, type Pl, type Tag, type BNode, polyVerts, plEdges, dimGeom, leaderLines, bounds, deg, dist, images, defs, tags, tagOf, sweepOf, arcAt, bzFlatten, bzSegs, dimText, flipShape, normA } from './geom'
 
 export type Label = (mm: number) => string
 
 // ---------- DXF out ----------
-/** `shapes` must already be flat (components expanded, hidden layers dropped): see geom.flat(). */
+/** DXF 2000 text is not UTF-8: everything past ASCII goes out as \U+XXXX, which CAD programs turn back into letters. */
+const dxfText = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7e]/g, (c) => '\\U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'))
+const undxf = (s: string) => s.replace(/\\U\+([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+/** `shapes` must already be flat (components expanded, hidden layers dropped): see geom.flat(). Written as AutoCAD 2000 with handles and class markers, which strict readers insist on. */
 export function toDxf(shapes: Shape[]): string {
   const label: Label = (mm) => String(+mm.toFixed(3))
   const p = (c: number, v: string | number) => `${c}\n${v}\n`
+  let last = 0x100
+  const h = () => (last++).toString(16).toUpperCase()
+  const MS = '1F', PS = '1E'
   const used = [...new Set(shapes.map((s) => tagOf(s)))].filter((t) => t.id !== '0')
-  const lay = (sh: Shape) => { const t = tagOf(sh); return p(8, t.id === '0' ? '0' : t.name) + (t.color ? p(62, t.color) : '') }
-  const ln = (a: Pt, b: Pt, sh: Shape) => p(0, 'LINE') + lay(sh) + p(10, a.x) + p(20, a.y) + p(30, 0) + p(11, b.x) + p(21, b.y) + p(31, 0)
+  const names = new Map<string, string>(), taken = new Set(['0']) // layer names: no < > / \ " : ; ? * | = , ' and no two alike
+  for (const t of used) {
+    const base = t.name.replace(/[<>/\\":;?*|=,'`]/g, '_').trim() || 'Layer'
+    let n = base
+    for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base}_${i}`
+    taken.add(n.toLowerCase()); names.set(t.id, dxfText(n))
+  }
+  const ent = (type: string, sh: Shape) => { const t = tagOf(sh); return p(0, type) + p(5, h()) + p(330, MS) + p(100, 'AcDbEntity') + p(8, names.get(t.id) ?? '0') + (t.color ? p(62, t.color) : '') }
+  const ln = (a: Pt, b: Pt, sh: Shape) => ent('LINE', sh) + p(100, 'AcDbLine') + p(10, a.x) + p(20, a.y) + p(30, 0) + p(11, b.x) + p(21, b.y) + p(31, 0)
+  const circ = (type: string, c: Pt, r: number, sh: Shape) => ent(type, sh) + p(100, 'AcDbCircle') + p(10, c.x) + p(20, c.y) + p(30, 0) + p(40, r)
+  const txt = (at: Pt, size: number, s: string, sh: Shape, rest = '') => ent('TEXT', sh) + p(100, 'AcDbText') + p(10, at.x) + p(20, at.y) + p(30, 0) + p(40, size) + p(1, dxfText(s)) + rest + p(100, 'AcDbText')
   const poly = (v: [number, number, number][], closed: boolean, sh: Shape) => {
-    let o = p(0, 'LWPOLYLINE') + lay(sh) + p(90, v.length) + p(70, closed ? 1 : 0)
+    if (v.length < 2) return ''
+    let o = ent('LWPOLYLINE', sh) + p(100, 'AcDbPolyline') + p(90, v.length) + p(70, closed ? 1 : 0)
     for (const [vx, vy, b] of v) o += p(10, vx) + p(20, vy) + (b ? p(42, b) : '')
     return o
   }
-  let s = p(0, 'SECTION') + p(2, 'HEADER') + p(9, '$ACADVER') + p(1, 'AC1015') + p(9, '$INSUNITS') + p(70, 4) + p(0, 'ENDSEC')
-  s += p(0, 'SECTION') + p(2, 'TABLES')
-  s += p(0, 'TABLE') + p(2, 'LTYPE') + p(70, 1) + p(0, 'LTYPE') + p(2, 'CONTINUOUS') + p(70, 0) + p(3, 'Solid line') + p(72, 65) + p(73, 0) + p(40, 0) + p(0, 'ENDTAB')
-  s += p(0, 'TABLE') + p(2, 'LAYER') + p(70, used.length + 1)
-  s += p(0, 'LAYER') + p(2, '0') + p(70, 0) + p(62, 7) + p(6, 'CONTINUOUS')
-  for (const t of used) s += p(0, 'LAYER') + p(2, t.name) + p(70, 0) + p(62, t.color || 7) + p(6, 'CONTINUOUS')
-  s += p(0, 'ENDTAB') + p(0, 'ENDSEC')
-  s += p(0, 'SECTION') + p(2, 'ENTITIES')
+  const table = (name: string, rows: ((owner: string) => string)[], extra = '') => { const id = h(); return p(0, 'TABLE') + p(2, name) + p(5, id) + p(330, 0) + p(100, 'AcDbSymbolTable') + p(70, rows.length) + extra + rows.map((r) => r(id)).join('') + p(0, 'ENDTAB') }
+  const rec = (type: string, cls: string, name: string, body: string, id = '', hc = 5) => (owner: string) => p(0, type) + p(hc, id || h()) + p(330, owner) + p(100, 'AcDbSymbolTableRecord') + p(100, cls) + p(2, name) + body
+  const lt = (name: string) => rec('LTYPE', 'AcDbLinetypeTableRecord', name, p(70, 0) + p(3, '') + p(72, 65) + p(73, 0) + p(40, 0))
+  const layer = (name: string, color: number) => rec('LAYER', 'AcDbLayerTableRecord', name, p(70, 0) + p(62, color) + p(6, 'Continuous'))
+  let s = p(0, 'SECTION') + p(2, 'TABLES')
+  s += table('VPORT', []) + table('LTYPE', [lt('ByBlock'), lt('ByLayer'), lt('Continuous')])
+  s += table('LAYER', [layer('0', 7), ...used.map((t) => layer(names.get(t.id)!, t.color || 7))])
+  s += table('STYLE', [rec('STYLE', 'AcDbTextStyleTableRecord', 'Standard', p(70, 0) + p(40, 0) + p(41, 1) + p(50, 0) + p(71, 0) + p(42, 2.5) + p(3, 'arial.ttf') + p(4, ''))])
+  s += table('VIEW', []) + table('UCS', []) + table('APPID', [rec('APPID', 'AcDbRegAppTableRecord', 'ACAD', p(70, 0))])
+  s += table('DIMSTYLE', [rec('DIMSTYLE', 'AcDbDimStyleTableRecord', 'Standard', p(70, 0), '', 105)], p(100, 'AcDbDimStyleTable'))
+  s += table('BLOCK_RECORD', [rec('BLOCK_RECORD', 'AcDbBlockTableRecord', '*Model_Space', '', MS), rec('BLOCK_RECORD', 'AcDbBlockTableRecord', '*Paper_Space', '', PS)]) + p(0, 'ENDSEC')
+  s += p(0, 'SECTION') + p(2, 'BLOCKS')
+  for (const [name, id] of [['*Model_Space', MS], ['*Paper_Space', PS]]) {
+    const paper = id === PS ? p(67, 1) : ''
+    s += p(0, 'BLOCK') + p(5, h()) + p(330, id) + p(100, 'AcDbEntity') + paper + p(8, '0') + p(100, 'AcDbBlockBegin') + p(2, name) + p(70, 0) + p(10, 0) + p(20, 0) + p(30, 0) + p(3, name) + p(1, '')
+      + p(0, 'ENDBLK') + p(5, h()) + p(330, id) + p(100, 'AcDbEntity') + paper + p(8, '0') + p(100, 'AcDbBlockEnd')
+  }
+  s += p(0, 'ENDSEC') + p(0, 'SECTION') + p(2, 'ENTITIES')
   const bulge = Math.tan(Math.PI / 8)
   for (const sh of shapes) {
     if (sh.t === 'line') s += ln(sh.a, sh.b, sh)
-    else if (sh.t === 'circle') s += p(0, 'CIRCLE') + lay(sh) + p(10, sh.c.x) + p(20, sh.c.y) + p(30, 0) + p(40, sh.r)
+    else if (sh.t === 'circle') s += circ('CIRCLE', sh.c, sh.r, sh)
     else if (sh.t === 'bz') s += poly(bzFlatten(sh).map((q) => [q.x, q.y, 0]), sh.closed, sh) // curves become fine polylines in DXF
-    else if (sh.t === 'arc') s += p(0, 'ARC') + lay(sh) + p(10, sh.c.x) + p(20, sh.c.y) + p(30, 0) + p(40, sh.r) + p(50, deg(sh.a0)) + p(51, deg(sh.a0 + sweepOf(sh)))
+    else if (sh.t === 'arc') s += circ('ARC', sh.c, sh.r, sh) + p(100, 'AcDbArc') + p(50, deg(normA(sh.a0))) + p(51, deg(normA(sh.a0 + sweepOf(sh))))
     else if (sh.t === 'poly') s += poly(polyVerts(sh).map((q) => [q.x, q.y, 0]), true, sh)
     else if (sh.t === 'pl') s += poly(sh.pts.map((q) => [q.x, q.y, 0]), sh.closed, sh)
     else if (sh.t === 'rect') {
@@ -40,17 +66,20 @@ export function toDxf(shapes: Shape[]): string {
         : [[x, y, 0], [x + w, y, 0], [x + w, y + h, 0], [x, y + h, 0]], true, sh)
     } else if (sh.t === 'text') {
       for (const [a, b] of leaderLines(sh)) s += ln(a, b, sh)
-      s += p(0, 'TEXT') + lay(sh) + p(10, sh.p.x) + p(20, sh.p.y) + p(30, 0) + p(40, sh.size) + p(1, sh.s)
+      s += txt(sh.p, sh.size, sh.s, sh)
     } else if (sh.t === 'dim') {
       const g = dimGeom(sh)
       for (const [a, b] of [...g.lines, ...g.ext]) s += ln(a, b, sh)
       const up = { x: -Math.sin(g.ang), y: Math.cos(g.ang) }
       const tx = g.mid.x + up.x * sh.size * 0.4, ty = g.mid.y + up.y * sh.size * 0.4
-      s += p(0, 'TEXT') + lay(sh) + p(10, tx) + p(20, ty) + p(30, 0) + p(40, sh.size) + p(1, dimText(sh, label)) + p(50, deg(g.ang))
-        + p(72, 1) + p(11, tx) + p(21, ty) + p(31, 0) + p(73, 0)
+      s += txt({ x: tx, y: ty }, sh.size, dimText(sh, label), sh, p(50, deg(g.ang)) + p(72, 1) + p(11, tx) + p(21, ty) + p(31, 0))
     } // guides, underlay images and component instances (already expanded) are not written as such
   }
-  return s + p(0, 'ENDSEC') + p(0, 'EOF')
+  const root = h(), grp = h()
+  s += p(0, 'ENDSEC') + p(0, 'SECTION') + p(2, 'OBJECTS') + p(0, 'DICTIONARY') + p(5, root) + p(330, 0) + p(100, 'AcDbDictionary') + p(281, 1) + p(3, 'ACAD_GROUP') + p(350, grp)
+    + p(0, 'DICTIONARY') + p(5, grp) + p(330, root) + p(100, 'AcDbDictionary') + p(281, 1) + p(0, 'ENDSEC') + p(0, 'EOF')
+  const head = p(0, 'SECTION') + p(2, 'HEADER') + p(9, '$ACADVER') + p(1, 'AC1015') + p(9, '$DWGCODEPAGE') + p(3, 'ANSI_1252') + p(9, '$HANDSEED') + p(5, h()) + p(9, '$INSUNITS') + p(70, 4) + p(9, '$MEASUREMENT') + p(70, 1) + p(0, 'ENDSEC')
+  return head + s
 }
 
 // ---------- DXF in ----------
@@ -90,7 +119,7 @@ export function parseDxf(text: string): { shapes: Shape[]; skipped: string[]; la
   const out: Shape[] = [], skipped = new Set<string>()
   const layers = new Map<string, Tag>()
   const layerOf = (g: [number, string][]): string | undefined => {
-    const name = g.find(([k]) => k === 8)?.[1]
+    const name = undxf(g.find(([k]) => k === 8)?.[1] ?? '')
     if (!name || name === '0') return undefined
     if (!layers.has(name)) { const c = parseInt(g.find(([k]) => k === 62)?.[1] ?? '0'); layers.set(name, { id: name, name, color: c >= 1 && c <= 7 ? c : 0, visible: true, locked: false }) }
     return name
@@ -133,20 +162,23 @@ export function parseDxf(text: string): { shapes: Shape[]; skipped: string[]; la
     } else if (type === 'POLYLINE') {
       const pts: Pt[] = []
       let j = i + 1
-      while (j < ents.length && ents[j].type === 'VERTEX') { pts.push(P(num(ents[j].g, 10), num(ents[j].g, 20))); j++ }
-      pushPl(pts, (num(g, 70) & 1) === 1)
+      const v: { p: Pt; b: number }[] = [], closed = (num(g, 70) & 1) === 1
+      for (; j < ents.length && ents[j].type === 'VERTEX'; j++) if (!(num(ents[j].g, 70) & 16)) v.push({ p: P(num(ents[j].g, 10), num(ents[j].g, 20)), b: num(ents[j].g, 42) }) // 16 = control point of a smoothed curve, not on it
+      v.forEach((q, m) => { pts.push(q.p); const nx = v[m + 1] ?? (closed ? v[0] : null); if (q.b && nx) pts.push(...arcPts(q.p, nx.p, q.b)) })
+      pushPl(pts, closed)
       i = j - 1
     } else if (type === 'TEXT' || type === 'MTEXT') {
-      const raw = (g.find(([k]) => k === 1)?.[1] ?? '').replace(/\\P/g, ' ').replace(/\{?\\[A-Za-z][^;]*;|[{}]/g, '')
+      const raw = undxf(g.find(([k]) => k === 1)?.[1] ?? '').replace(/\\P/g, ' ').replace(/\{?\\[A-Za-z][^;]*;|[{}]/g, '')
       if (raw) out.push({ t: 'text', p: P(num(g, 10), num(g, 20)), s: raw, size: S(num(g, 40, 2.5)) || 2.5 })
     } else if (type !== 'VERTEX' && type !== 'SEQEND' && type !== 'EOF') skipped.add(type)
+    if (type !== 'LINE' && num(g, 230, 1) < 0) for (let k = before; k < out.length; k++) out[k] = flipShape(out[k], 'h', 0) // drawn on the back of the plane: x runs the other way
     if (lname) for (let k = before; k < out.length; k++) out[k].tag = lname
   }
   return { shapes: out, skipped: [...skipped], layers: [...layers.values()] }
 }
 
 // ---------- SVG out ----------
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const n3 = (n: number) => +n.toFixed(3)
 /** SVG elements in drawing millimetres, y flipped (SVG y runs down). */
 export function svgBody(shapes: Shape[], label: Label, stroke = '#111', sw = 0.25): string {
@@ -190,9 +222,20 @@ export function toSvg(shapes: Shape[], label: Label, colorOf?: (s: Shape) => str
 }
 
 // ---------- SVG in ----------
+/** Only plain geometry gets into the page: no scripts, event handlers, animation, pictures or links to elsewhere. */
+export function cleanSvg(root: Element) {
+  const ok = new Set('svg,g,a,defs,symbol,clipPath,mask,pattern,marker,switch,title,desc,metadata,style,line,rect,circle,ellipse,polyline,polygon,path,text,tspan'.split(','))
+  const all = [root, ...Array.from(root.querySelectorAll('*'))]
+  for (const el of all) {
+    if (el !== root && !ok.has(el.localName)) { el.remove(); continue }
+    if (el.localName === 'style') el.textContent = (el.textContent ?? '').replace(/@import[^;]*;?|url\([^)]*\)/gi, '')
+    for (const a of Array.from(el.attributes)) if (/^on/i.test(a.localName) || /^(href|src)$/i.test(a.localName) || /url\s*\(\s*['"]?(?!#)/i.test(a.value) || /javascript:/i.test(a.value)) el.removeAttributeNode(a)
+  }
+}
 export function parseSvg(text: string): Shape[] {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
   if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') throw new Error('This is not a valid SVG file')
+  cleanSvg(doc.documentElement)
   const host = document.createElement('div')
   host.style.cssText = 'position:absolute;left:-99999px;top:0;width:0;height:0;overflow:hidden'
   const svg = document.importNode(doc.documentElement, true) as unknown as SVGSVGElement
@@ -251,17 +294,20 @@ export function parseSvg(text: string): Shape[] {
 
 /** SVG path data -> polylines (user units). Lines stay exact; curves and arcs are sampled. */
 export function flattenPath(d: string): { pts: Pt[]; closed: boolean }[] {
-  const tok = d.match(/[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []
   const out: { pts: Pt[]; closed: boolean }[] = []
   let i = 0, cmd = '', cx = 0, cy = 0, sx0 = 0, sy0 = 0, lc: Pt | null = null, lq: Pt | null = null, cur: { pts: Pt[]; closed: boolean } | null = null
-  const num = () => parseFloat(tok[i++])
-  const add = (x: number, y: number) => { cx = x; cy = y; cur?.pts.push({ x, y }) }
+  let bad = false // stop at the first thing that is not path data; what came before it is kept, as browsers do
+  const gap = () => { while (i < d.length && /[\s,]/.test(d[i])) i++ }
+  const num = () => { gap(); const re = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/y; re.lastIndex = i; const m = re.exec(d); if (!m) { bad = true; return 0 } i = re.lastIndex; return parseFloat(m[0]) }
+  const flag = () => { gap(); const c = d[i++]; if (c !== '0' && c !== '1') bad = true; return +c } // arc flags are one digit and may touch the next number ("0110" = 0, 1, 10)
+  const add = (x: number, y: number) => { if (bad) return; cx = x; cy = y; cur?.pts.push({ x, y }) }
   const N = 24
-  while (i < tok.length) {
-    if (/^[A-Za-z]$/.test(tok[i])) cmd = tok[i++]
+  for (gap(); i < d.length && !bad; gap()) {
+    if (/[MLHVCSQTAZ]/i.test(d[i])) cmd = d[i++]
+    else if (!cmd || !/[-+.\d]/.test(d[i])) break
     const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase()
     const ox = rel ? cx : 0, oy = rel ? cy : 0
-    if (C === 'Z') { if (cur) { cur.closed = true; cx = sx0; cy = sy0 } cur = null; lc = lq = null; continue }
+    if (C === 'Z') { if (cur) { cur.closed = true; cx = sx0; cy = sy0 } cur = null; lc = lq = null; cmd = ''; continue }
     if (C === 'M') {
       const x = num() + ox, y = num() + oy
       cur = { pts: [], closed: false }; out.push(cur); add(x, y); sx0 = x; sy0 = y; cmd = rel ? 'l' : 'L'; lc = lq = null
@@ -286,7 +332,7 @@ export function flattenPath(d: string): { pts: Pt[]; closed: boolean }[] {
         for (let k = 1; k <= N; k++) { const t = k / N, u = 1 - t; add(u * u * p0.x + 2 * u * t * c1.x + t * t * p2.x, u * u * p0.y + 2 * u * t * c1.y + t * t * p2.y) }
         lq = c1; lc = null
       } else if (C === 'A') {
-        let rx = Math.abs(num()), ry = Math.abs(num()); const phi = (num() * Math.PI) / 180, fa = num(), fs = num()
+        let rx = Math.abs(num()), ry = Math.abs(num()); const phi = (num() * Math.PI) / 180, fa = flag(), fs = flag()
         const x2 = num() + ox, y2 = num() + oy, x1 = cx, y1 = cy
         if (!rx || !ry || (x1 === x2 && y1 === y2)) add(x2, y2)
         else { // SVG spec F.6.5: endpoint -> centre parameterisation
@@ -311,7 +357,7 @@ export function flattenPath(d: string): { pts: Pt[]; closed: boolean }[] {
           }
         }
         lc = lq = null
-      } else i++ // unknown token: skip so we never loop forever
+      }
     }
   }
   return out.filter((p) => p.pts.length > 1)
@@ -330,11 +376,34 @@ function simplify(pts: Pt[], closed: boolean): Pt[] {
 
 // ---------- project file ----------
 export type Project = { app: 'sketchcad'; v: 1; unit: string; shapes: Shape[]; images: Record<string, string>; defs: typeof defs; tags: Tag[]; laser?: Laser }
-export const toProject = (shapes: Shape[], unit: string, laser?: Laser): string => JSON.stringify({ app: 'sketchcad', v: 1, unit, shapes, images, defs, tags, laser } satisfies Project)
+export const toProject = (shapes: Shape[], unit: string, laser?: Laser, comps = defs): string => JSON.stringify({ app: 'sketchcad', v: 1, unit, shapes, images, defs: comps, tags, laser } satisfies Project)
+// A project file may come from someone else: nothing in it is trusted to have the type it should.
+const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d)
+/** The same object with these fields made sure to be numbers. */
+const numbers = <T extends object>(o: T, d: Partial<Record<keyof T, number>>): T => ({ ...o, ...Object.fromEntries(Object.entries(d).filter(([k]) => k in o).map(([k, v]) => [k, num((o as Record<string, unknown>)[k], v as number)])) })
+const NEED: Record<Shape['t'], (s: Record<string, unknown>) => boolean> = (() => {
+  const n = (...v: unknown[]) => v.every((x) => typeof x === 'number' && isFinite(x)), P = (v: unknown) => !!v && n((v as Pt).x, (v as Pt).y), all = (v: unknown, f: (x: unknown) => boolean) => Array.isArray(v) && v.length > 0 && v.every(f)
+  return {
+    line: (s) => P(s.a) && P(s.b), dim: (s) => P(s.a) && P(s.b) && n(s.off, s.size), circle: (s) => P(s.c) && n(s.r), arc: (s) => P(s.c) && n(s.r, s.a0, s.a1), poly: (s) => P(s.c) && n(s.n, s.ap, s.rot),
+    rect: (s) => n(s.x, s.y, s.w, s.h, s.r), text: (s) => P(s.p) && n(s.size) && typeof s.s === 'string', pl: (s) => all(s.pts, P), bz: (s) => all(s.nodes, (q) => P((q as BNode | null)?.p)),
+    guide: (s) => P(s.p) && P(s.d), image: (s) => n(s.x, s.y, s.w, s.h, s.op), inst: (s) => n(s.x, s.y) && typeof s.def === 'string',
+  }
+})()
+const goodShape = (s: Shape) => !!s && Object.hasOwn(NEED, s.t) && NEED[s.t](s as unknown as Record<string, unknown>) && (s.g == null || typeof s.g === 'number')
 export function parseProject(text: string): Project {
   const d = JSON.parse(text) as Project
   if (d.app !== 'sketchcad' || !Array.isArray(d.shapes)) throw new Error('This is not a SketchCAD project file')
-  return { ...d, images: d.images ?? {}, defs: d.defs ?? {}, tags: d.tags?.length ? d.tags : [...tags] }
+  const obj = <T>(v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, T>
+  const ts = (Array.isArray(d.tags) ? d.tags : []).map((t): Tag => ({ id: String(t.id), name: String(t.name), color: num(t.color, 0), visible: t.visible !== false, locked: t.locked === true, ...(t.op && { op: numbers(t.op, { power: 50, speed: 3000, passes: 1 }) }) }))
+  const laser = d.laser && numbers(d.laser, { kerf: 0.2, fillGap: 0.1, smax: 1000, bedW: 400, bedH: 400 })
+  if (laser) for (const k of ['airOnCmd', 'airOffCmd', 'kerfTag'] as const) if (typeof laser[k] !== 'string') delete (laser as Partial<Laser>)[k]
+  if (laser?.layout) laser.layout = Object.fromEntries(Object.entries(laser.layout).map(([k, o]) => [k, numbers(o, { x: 0, y: 0 })]))
+  if (laser?.test) laser.test = numbers(laser.test, { p0: 60, p1: 100, v0: 100, v1: 900, cols: 5, rows: 5, size: 10, passes: 1, x: 10, y: 10 })
+  return {
+    ...d, shapes: d.shapes.filter(goodShape), laser, tags: ts.length ? ts : [...tags],
+    images: Object.fromEntries(Object.entries(obj<string>(d.images)).filter(([, v]) => typeof v === 'string' && /^data:image\//.test(v))),
+    defs: Object.fromEntries(Object.entries(obj<{ name: string; shapes: Shape[] }>(d.defs)).map(([k, v]) => [k, { name: String(v.name), shapes: (v.shapes ?? []).filter(goodShape) }])),
+  }
 }
 export const plCount = (s: Pl) => plEdges(s).length
 

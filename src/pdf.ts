@@ -1,7 +1,7 @@
 // Page setup: several pages, paper, scale (per page), scale label, placement; PDF download and browser print.
 import { jsPDF } from 'jspdf'
 import { type Pt, type Shape, bounds, translate, polyVerts, dimGeom, leaderLines, deg, arcAt, bzSegs, dimText } from './geom'
-import { svgBody, svgColored, type Label } from './io'
+import { esc, svgBody, svgColored, type Label } from './io'
 import { drawShape } from './render'
 import { FONTS } from './fonts'
 
@@ -78,7 +78,7 @@ export function initPage(d: PageDeps) {
     const us = d.units()
     $('pgUnits').innerHTML = us.length > 1
       ? us.map((u) => { const p = pageOf(u.id) // tick = on this page (taken from wherever it was), untick = on no page
-        return `<label class="chk"><input type="checkbox" data-u="${u.id}"${p === cur ? ' checked' : ''}><span title="${u.name}">${u.name}${p >= 0 && p !== cur ? ` · ${d.t('pageN')} ${p + 1}` : ''}</span></label>` }).join('')
+        return `<label class="chk"><input type="checkbox" data-u="${esc(u.id)}"${p === cur ? ' checked' : ''}><span title="${esc(u.name)}">${esc(u.name)}${p >= 0 && p !== cur ? ` · ${d.t('pageN')} ${p + 1}` : ''}</span></label>` }).join('')
       : `<p class="note">${d.t('unitsHint')}</p>`
   }
   function refreshAll() { renderTabs(); renderUnits(); syncForm(); preview() }

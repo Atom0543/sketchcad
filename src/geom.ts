@@ -106,7 +106,9 @@ export function bzFlatten(s: Bz): Pt[] {
   const pts: Pt[] = s.nodes.length ? [s.nodes[0].p] : []
   for (const c of bzSegs(s)) {
     const straight = c[1] === c[0] || (c[1].x === c[0].x && c[1].y === c[0].y && c[2].x === c[3].x && c[2].y === c[3].y)
-    const n = straight ? 1 : Math.min(64, Math.max(12, Math.ceil(dist(c[0], c[3]) / 2)))
+    // enough pieces to stay within 0.01 mm of the true curve, however far its handles reach
+    const bend = (p: Pt, q: Pt, r: Pt) => Math.hypot(p.x - 2 * q.x + r.x, p.y - 2 * q.y + r.y)
+    const n = straight ? 1 : Math.min(512, Math.max(12, Math.ceil(Math.sqrt((0.75 * Math.max(bend(c[0], c[1], c[2]), bend(c[1], c[2], c[3]))) / 0.01))))
     for (let i = 1; i <= n; i++) pts.push(i === n ? c[3] : cubicAt(c, i / n))
   }
   if (s.closed && pts.length > 1) pts.pop() // last point repeats the first
