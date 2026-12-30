@@ -26,6 +26,20 @@ test('DXF out and back in, Thai included, plain ASCII in the file', () => {
   expect(r.shapes[1]).toMatchObject({ s: 'สวัสดี' })
   expect(r.layers[0].name).toBe('ตัด_ 1')
 })
+test('DXF rounded corners survive the round trip', () => {
+  const r = parseDxf(toDxf([{ t: 'rect', x: 0, y: 0, w: 10, h: 6, r: 2 }])).shapes[0] as { t: string; pts: unknown[]; closed: boolean }
+  expect(r).toMatchObject({ t: 'pl', closed: true })
+  expect(r.pts.length).toBeGreaterThan(8)
+})
+test('DXF shapes with broken numbers never reach the drawing (or the laser)', () => {
+  const ok = [0, 'LINE', 10, 0, 20, 0, 11, 1, 21, 1]
+  for (const bad of [[0, 'CIRCLE', 10, 'abc', 20, 0, 40, 5], [0, 'CIRCLE', 10, 0, 20, 0, 40, 'x'], [0, 'CIRCLE', 10, 0, 20, 0, 40, -5], [0, 'ARC', 10, 0, 20, 0, 40, 0, 50, 0, 51, 90], [0, 'ARC', 10, 0, 20, 0, 40, 2, 50, 'q', 51, 90],
+    [0, 'LINE', 10, '1e999', 20, 0, 11, 1, 21, 1], [0, 'TEXT', 10, 'q', 20, 0, 40, 5, 1, 'hi'], [0, 'LWPOLYLINE', 10, 0, 20, 0, 10, 'z', 20, 5, 10, 9, 20, 9]]) {
+    const r = parseDxf(dxf(...ok, ...bad))
+    expect(r.shapes.map((s) => s.t)).toEqual(['line'])
+    expect(r.skipped).toEqual([bad[1]])
+  }
+})
 test('project file: broken or hostile parts are dropped, a normal one is kept whole', () => {
   const good = { app: 'sketchcad', v: 1, unit: 'mm', shapes: [{ t: 'line', a: { x: 0, y: 0 }, b: { x: 1, y: 1 } }], images: { a: 'data:image/png;base64,AA' }, defs: { d: { name: 'P', shapes: [] } }, tags: [{ id: '0', name: 'U', color: 0, visible: true, locked: false }] }
   expect(parseProject(JSON.stringify(good))).toEqual(good)

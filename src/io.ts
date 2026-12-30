@@ -172,6 +172,7 @@ export function parseDxf(text: string): { shapes: Shape[]; skipped: string[]; la
       if (raw) out.push({ t: 'text', p: P(num(g, 10), num(g, 20)), s: raw, size: S(num(g, 40, 2.5)) || 2.5 })
     } else if (type !== 'VERTEX' && type !== 'SEQEND' && type !== 'EOF') skipped.add(type)
     if (type !== 'LINE' && num(g, 230, 1) < 0) for (let k = before; k < out.length; k++) out[k] = flipShape(out[k], 'h', 0) // drawn on the back of the plane: x runs the other way
+    if (out.length > before && !out.slice(before).every(usable)) { out.length = before; skipped.add(type); continue } // a damaged file must not put a broken shape in front of the laser
     if (lname) for (let k = before; k < out.length; k++) out[k].tag = lname
   }
   return { shapes: out, skipped: [...skipped], layers: [...layers.values()] }
@@ -289,7 +290,7 @@ export function parseSvg(text: string): Shape[] {
       }
     }
   } finally { host.remove() }
-  return out
+  return out.filter(usable)
 }
 
 /** SVG path data -> polylines (user units). Lines stay exact; curves and arcs are sampled. */
@@ -390,6 +391,8 @@ const NEED: Record<Shape['t'], (s: Record<string, unknown>) => boolean> = (() =>
   }
 })()
 const goodShape = (s: Shape) => !!s && Object.hasOwn(NEED, s.t) && NEED[s.t](s as unknown as Record<string, unknown>) && (s.g == null || typeof s.g === 'number')
+/** For drawings from other programs: every number is real, and a circle or arc has a size. */
+const usable = (s: Shape) => goodShape(s) && ((s.t !== 'circle' && s.t !== 'arc') || s.r > 0)
 export function parseProject(text: string): Project {
   const d = JSON.parse(text) as Project
   if (d.app !== 'sketchcad' || !Array.isArray(d.shapes)) throw new Error('This is not a SketchCAD project file')

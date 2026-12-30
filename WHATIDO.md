@@ -1,5 +1,5 @@
 # WHATIDO - Project Status
-> Status source of truth. Update whenever status/features change. Last updated: 2026-12-30
+> Status source of truth. Update whenever status/features change. Last updated: 2026-12-31
 > Written after the fact from the code. "Present in code" means found in the source, not re-tested.
 
 ## Overview
@@ -17,8 +17,9 @@ Verified 2026-12-30 (unit tests, and the built page in Chrome with a simulated m
 - Trace as a rectangle or along the real shape; Rust checks that it goes round the whole job and stays on the bed
 - Kerf uses the cutting layer by default, handles parts inside holes, and joins outlines drawn as separate lines
 - Holes are cut before the outline round them; large engravings no longer overflow; overlapping fills burn once
-- DXF export opens in a strict reader (ezdxf); DXF arcs in POLYLINE, compact SVG arcs
+- DXF export opens in a strict reader (ezdxf) and, checked 2026-12-31, imports into SketchUp 2024 at the right size in mm with Thai layer names (SketchUp skips DXF text); DXF arcs in POLYLINE, compact SVG arcs
 - SVG and project files are cleaned on opening; CSP is on
+- DXF and SVG shapes with broken numbers or no radius are skipped on opening, so they cannot reach the laser (2026-12-31)
 - New / Open ask about unsaved changes; undo covers components and layers
 
 Verified 2026-12-22:
@@ -63,6 +64,7 @@ Present in code, not re-tested:
 ## Recent changes
 | Date | Change | Files |
 |------|--------|-------|
+| 2026-12-31 | DXF work of `fix/dxf-sketchup` merged: the 0.5.0 writer gives the same result in SketchUp 2024, so it stays; broken shapes in DXF / SVG are skipped | src/io.ts, tests/io.test.ts |
 | 2026-12-30 | Release workflow: GitHub builds and publishes the version in package.json | .github/workflows/release.yml, RELEASE_NOTES.md |
 | 2026-12-30 | MIT license; merged into `main` | LICENSE, package.json, src-tauri/Cargo.toml, README.md |
 | 2026-12-30 | Full review fixes, machine identification, real-shape trace, tests and CI, newest libraries; version 0.5.0 | src/*, src-tauri/*, tests/, .github/ |

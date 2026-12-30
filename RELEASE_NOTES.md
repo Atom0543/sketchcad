@@ -7,7 +7,8 @@ New since 0.1.0:
 - Trace as a rectangle or along the real shape of the parts
 - Reads the machine's model and settings when it connects, and warns when they do not fit
 - Kerf also works for parts inside holes and outlines drawn as separate lines; holes are cut first
-- Better DXF and SVG import / export
+- Better DXF and SVG import / export; DXF files open in SketchUp at the right size
+- Damaged shapes in DXF and SVG files are skipped, so they cannot reach the laser
 - Saving while editing a component keeps the whole drawing; New and Open ask about unsaved changes
 - Released under the MIT License
 
