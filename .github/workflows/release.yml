@@ -1,0 +1,38 @@
+# Push a tag like v0.5.0 -> tests, Windows build, published release with the two files the README buttons link to.
+# The tag must match the version in package.json, Cargo.toml and tauri.conf.json. Text: RELEASE_NOTES.md.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Versions match the tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          test "$v" = "$(node -p "require('./package.json').version")"
+          test "$v" = "$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          grep -qx "version = \"$v\"" src-tauri/Cargo.toml
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --locked
+        working-directory: src-tauri
+      - run: npx tauri build
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/SketchCAD-Setup.exe
+          (cd src-tauri/target/release && 7z a -tzip "$GITHUB_WORKSPACE/out/SketchCAD-portable.zip" SketchCAD.exe)
+          gh release create "$GITHUB_REF_NAME" out/SketchCAD-Setup.exe out/SketchCAD-portable.zip --verify-tag --latest --title "SketchCAD ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md
