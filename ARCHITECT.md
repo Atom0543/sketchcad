@@ -17,7 +17,7 @@ index.html          page shell
 src/                app source (table below), style.css, fonts/
 public/             icons, licenses/ (SketchCAD, fonts, HarfBuzz; shipped with the app)
 tests/              vitest tests for laser output and files
-.github/workflows/  ci.yml: tests, Windows build with installer artifact; release.yml: tag `v*` -> published release (text from RELEASE_NOTES.md)
+.github/workflows/  ci.yml: tests, Windows build with installer artifact; release.yml: run by hand or by a tag `v*` -> published release (text from RELEASE_NOTES.md)
 src-tauri/          Tauri shell, icons, installer settings
 tools/              focus-ramp.nc: focus test, FIRES THE LASER
 MACHINE.md          settings and test results read from the real laser
