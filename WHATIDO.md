@@ -47,7 +47,6 @@ Present in code, not re-tested:
 - [ ] Note the exact `$I` answer in MACHINE.md; the app looks for "Alpha MK2" in it
 - [ ] Open a DXF export in AutoCAD
 - [ ] Publish a new release: the download buttons still give 0.1.0
-- [ ] Choose a license for the repository
 - [ ] First real job by cable with the beam on (user presses it)
 - [ ] Save to a real card, and run both files from the machine's screen; see whether it accepts `.nc`
 - [ ] Check whether the machine has a USB port for a flash drive
@@ -64,6 +63,7 @@ Present in code, not re-tested:
 ## Recent changes
 | Date | Change | Files |
 |------|--------|-------|
+| 2026-12-30 | MIT license; merged into `main` | LICENSE, package.json, src-tauri/Cargo.toml, README.md |
 | 2026-12-30 | Full review fixes, machine identification, real-shape trace, tests and CI, newest libraries; version 0.5.0 | src/*, src-tauri/*, tests/, .github/ |
 | 2026-12-22 | Send by USB cable and to a card, with a trace of the area first; version 0.4.0 | src/send.ts, src/gcode.ts, src-tauri/src/engine.rs, src-tauri/src/machine.rs |
 | 2026-12-22 | Real MK2 speeds and acceleration, power scaled with the speed cap, ASCII-only G-code | src/gcode.ts, src/main.ts |

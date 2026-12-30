@@ -30,3 +30,7 @@ Windows 10/11 (needs Microsoft Edge WebView2, already present on most PCs). Use 
 ## Fonts
 
 License texts are in `public/licenses/`. Bundled outline-text fonts are SIL Open Font License 1.1: Caveat, Sarabun, Prompt, Noto Sans Thai, Kanit (from Google Fonts). Text shaping uses HarfBuzz (harfbuzzjs, MIT).
+
+## License
+
+SketchCAD is released under the [MIT License](LICENSE). The bundled fonts keep their own license, the SIL Open Font License 1.1 (`public/licenses/`).

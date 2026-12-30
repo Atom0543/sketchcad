@@ -3,8 +3,8 @@ name = "app"
 version = "0.5.0"
 description = "2D CAD for laser and robot parts"
 authors = ["Atom0543"]
-license = ""
-repository = ""
+license = "MIT"
+repository = "https://github.com/Atom0543/sketchcad"
 edition = "2024"
 rust-version = "1.92"
 

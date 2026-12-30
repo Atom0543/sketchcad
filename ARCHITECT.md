@@ -15,7 +15,7 @@ mouse / keyboard -> main.ts (tools, UI, state) -> render.ts (canvas)
 ```
 index.html          page shell
 src/                app source (table below), style.css, fonts/
-public/             icons, licenses/ (fonts, HarfBuzz; shipped with the app)
+public/             icons, licenses/ (SketchCAD, fonts, HarfBuzz; shipped with the app)
 tests/              vitest tests for laser output and files
 .github/workflows/  CI: tests, Windows build with installer artifact
 src-tauri/          Tauri shell, icons, installer settings
