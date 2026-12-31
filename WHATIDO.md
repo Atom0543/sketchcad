@@ -7,9 +7,15 @@
 - Purpose: 2D CAD as easy as SketchUp, for laser-cut and robot parts, exact in mm
 - Users: makers and robotics builders; Thai first, English switchable
 - Type / platform: Windows 10/11 desktop app (Tauri 2 + TypeScript); also runs in a browser for development
-- Version: 0.5.1
+- Version: 0.6.0
 
 ## Done
+Verified 2026-12-31 for 0.6.0 (unit tests, the page in a browser, and the generated job played through the sender code against a simulated machine; NOT on the real machine):
+- Picture engraving: logo / line art, photo in dots, photo by power; brightness, contrast, invert, mirror, size, line spacing; shown as it will burn
+- Picture and cutting in one job, picture first; the trace goes round both; a picture on a cutting layer is never burnt
+- Warning with a fitting speed when the cable cannot keep up; too detailed pictures are refused
+- A click anywhere on a picture selects it
+
 Verified 2026-12-31 (unit tests, build, the page in a browser with a simulated machine, and the built 0.5.1 app opened with the laser job window; NOT on the real machine):
 - Thai interface text rewritten in plain words with one term per idea (layer, kerf, scale, trace, Home); English unchanged
 - Thai is drawn with the bundled Noto Sans Thai, small text is larger, tool letters no longer sit on the icons
@@ -53,7 +59,9 @@ Present in code, not re-tested:
 ## Pending tasks / TODO
 - [x] Publish 0.5.0 (done 2026-12-31, GitHub release v0.5.0)
 - [x] Publish 0.5.1 (done 2026-12-31, GitHub release v0.5.1)
-- [ ] Run 0.5.1 on the real machine with the beam off (`live` tests, AI_RULES.md): connect, model shown, home, both traces, stop
+- [ ] Publish 0.6.0
+- [ ] Engrave a small picture on the real machine: first with the beam off, then on scrap; compare line spacing, both directions and the time estimate
+- [ ] Run 0.6.0 on the real machine with the beam off (`live` tests, AI_RULES.md): connect, model shown, home, both traces, stop
 - [ ] Note the exact `$I` answer in MACHINE.md; the app looks for "Alpha MK2" in it
 - [ ] Open a DXF export in AutoCAD
 - [ ] First real job by cable with the beam on (user presses it)
@@ -68,11 +76,14 @@ Present in code, not re-tested:
 |----|-------------|----------|--------|
 | 1 | Dev-only self-check `checkPaths` failed on load: the check expected the wrong number | Low | Fixed 0.5.0 |
 | 2 | Engraving fill lines all run the same way, so half the travel is empty | Low | Open |
+| 4 | Pictures cannot be turned on the bed or in the drawing; turn the file first | Low | Open |
+| 5 | Where two engraved pictures overlap, both burn although the upper one hides the lower on screen | Low | Open |
 | 3 | Dev-only self-check for kerf failed on load since 0.5.0: it used a layer that does not exist; kerf itself was right (tests/laser.test.ts) | Low | Fixed 0.5.1 |
 
 ## Recent changes
 | Date | Change | Files |
 |------|--------|-------|
+| 2026-12-31 | Picture engraving, version 0.6.0 | src/raster.ts, src/picture.ts, src/gcode.ts, src/main.ts, src/io.ts, src/geom.ts, src/render.ts, tests/raster.test.ts, src-tauri/src/engine.rs (test only) |
 | 2026-12-31 | Thai interface text rewritten, Thai font and text sizes, laser job window bar, page setup width, date language, kerf self-check | src/main.ts, src/send.ts, src/style.css, src/laser.ts |
 | 2026-12-31 | DXF work of `fix/dxf-sketchup` merged: the 0.5.0 writer gives the same result in SketchUp 2024, so it stays; broken shapes in DXF / SVG are skipped | src/io.ts, tests/io.test.ts |
 | 2026-12-30 | Release workflow: GitHub builds and publishes the version in package.json | .github/workflows/release.yml, RELEASE_NOTES.md |

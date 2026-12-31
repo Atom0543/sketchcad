@@ -315,6 +315,30 @@ mod tests {
     let mut r = Rig::new(); r.ready(); r.e.fire(JOB, r.t).unwrap(); r.e.stop("stopped"); r.sent.clear(); r.rx(b"");
     assert_eq!(r.sent, [RESET, b'?']);
   }
+  /// Answers one ok for every line, like the machine does, until the job is over. Returns the most bytes ever waiting.
+  fn play(r: &mut Rig) -> usize {
+    let (mut wait, mut most, mut ok) = (VecDeque::new(), 0, String::new());
+    for _ in 0..200_000 {
+      if !r.e.busy() { return most }
+      r.sent.clear(); r.rx(format!("{ok}<{}|MPos:0,0,0>\r\n", if wait.is_empty() { "Idle" } else { "Run" }).as_bytes()); ok.clear();
+      for l in r.text().split_inclusive('\n') { wait.push_back(l.len()) }
+      most = most.max(wait.iter().sum());
+      for _ in 0..wait.len().min(20) { wait.pop_front(); ok += "ok\r\n" }
+    }
+    panic!("never finished")
+  }
+  /// A picture: Y is given once a line, the rest are X-only moves; the trace has to go round all of it.
+  #[test] fn picture_job_is_checked_and_sent_whole() {
+    let mut job = String::from("G21\nG90\nM4 S0\n");
+    for y in 0..40 { job += &format!("G0 X{} Y{}.5\nG1 X10 F3000 S0\n", if y % 2 == 0 { 9 } else { 31 }, y + 5); for x in 10..30 { job += &format!("G1 X{x}.5 S{}\n", x * 9) } job += "G1 X31 S0\n" }
+    job += "M5\n";
+    let mut r = Rig::new(); r.e.home(r.t).unwrap(); r.finish();
+    for bad in ["G0 X9 Y5\nG1 X30 Y44.5", "G0 X9 Y6\nG1 X31 Y44.5", "G0 X9 Y5\nG1 X31 Y44"] { assert!(r.e.frame(bad, &job, r.t).unwrap_err().contains("whole job"), "{bad}") }
+    r.e.frame("G0 X9 Y5\nG1 X31 Y44.5", &job, r.t).unwrap(); r.finish();
+    r.e.fire(&job, r.t).unwrap();
+    assert!(play(&mut r) <= IN_FLIGHT);
+    let v = r.e.view(); assert!(v.finished && v.error.is_empty() && v.sent == v.total && v.total == job.lines().count());
+  }
   #[test] fn long_job_keeps_within_the_buffer() {
     let mut r = Rig::new(); r.e.home(r.t).unwrap(); r.finish();
     let job = "G1 X100.123 Y100.123 S500\n".repeat(500);

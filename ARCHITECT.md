@@ -36,6 +36,8 @@ dist/, src-tauri/target/   build output, not in git
 | src/pdf.ts | Page setup and PDF |
 | src/text.ts, src/fonts.ts | Outline text through HarfBuzz, bundled fonts |
 | src/laser.ts | Kerf, engraving fill, path check, sheet use |
+| src/raster.ts | Picture engraving, numbers only: pixels -> burn map -> lines there and back, cable load. Needs no DOM |
+| src/picture.ts | Loaded pictures and their burn maps (canvas, caches); used by `render.ts` and `main.ts` |
 | src/gcode.ts | `MACHINE` values, G-code, material test, time estimate |
 | src/materials.ts | Maker's MK2 20W material table |
 | src/autosave.ts | Key-value store on IndexedDB |
@@ -45,10 +47,11 @@ dist/, src-tauri/target/   build output, not in git
 | src-tauri/src/machine.rs | Port thread, removable drives, `m_*` commands |
 
 ## 4. Component relationships
-`geom.ts` is the base and imports nothing from the app. `laser.ts` imports `gcode.ts` for `MACHINE`. `main.ts` ties all modules together.
+`geom.ts` is the base and imports nothing from the app. `laser.ts` imports `gcode.ts` for `MACHINE`. `gcode.ts` and `raster.ts` import each other (functions only). `main.ts` ties all modules together.
 
 ## 5. Data flow (laser job)
 drawing -> bed layout offsets -> `joinLoops` -> `kerfApply` -> `hatchFills` -> `toGcode` (engrave layers first, cut last; inner outlines before outer) -> ASCII filter -> saved `.nc`
+engraved picture (`Img.eng`) -> `burnOf` (canvas pixels at the line spacing -> `burnMap`) -> `Pic` -> `raster` inside `toGcode`, before the vector lines of its layer. Picture lines give Y once and then X only.
 
 ## 6. Communication
 USB serial, 115200 baud, DTR on. Up to 1024 unanswered bytes in flight, status asked every 250 ms. Error, alarm, restart or 5 s silence during a task leads to a soft reset; between tasks they clear Home and the trace.

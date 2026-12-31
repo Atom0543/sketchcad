@@ -9,7 +9,9 @@ export type Poly = { t: 'poly'; c: Pt; n: number; ap: number; rot: number } & B 
 export type Txt = { t: 'text'; p: Pt; s: string; size: number; tip?: Pt; color?: string } & B
 export type Pl = { t: 'pl'; pts: Pt[]; closed: boolean; holes?: Pt[][] } & B // imported / converted polyline; holes = cut-outs of a bucket fill region
 export type Guide = { t: 'guide'; p: Pt; d: Pt } & B // infinite construction line, never exported
-export type Img = { t: 'image'; x: number; y: number; w: number; h: number; img: string; op: number } & B // trace underlay
+/** Engraving of a picture. line = black or nothing from thr % darkness, dither = dots, gray = power follows darkness. bright / contrast -100..100. */
+export type Eng = { mode: 'line' | 'dither' | 'gray'; bright: number; contrast: number; thr: number; inv?: boolean; mir?: boolean }
+export type Img = { t: 'image'; x: number; y: number; w: number; h: number; img: string; op: number; eng?: Eng } & B // trace underlay, or engraved when eng is set
 export type Line = { t: 'line'; a: Pt; b: Pt } & B
 export type Circle = { t: 'circle'; c: Pt; r: number } & B
 export type Arc = { t: 'arc'; c: Pt; r: number; a0: number; a1: number } & B // counter-clockwise from a0 to a1 (radians)

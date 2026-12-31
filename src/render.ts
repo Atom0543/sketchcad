@@ -1,23 +1,11 @@
 // Canvas drawing shared by the main view, PNG export and the print preview.
-import { type Pt, type Shape, polyVerts, dimGeom, dimText, leaderLines, images, expandInst, sweepOf, bzSegs } from './geom'
+import { type Pt, type Shape, polyVerts, dimGeom, dimText, leaderLines, expandInst, sweepOf, bzSegs } from './geom'
+import { burnOf, img } from './picture'
 
 export type View = { ox: number; oy: number; s: number } // screen = o + world*s (y flipped)
 export const FONT = '"Segoe UI", "Leelawadee UI", sans-serif'
 export type Style = { color: string; w: number; dash?: number[]; label: (mm: number) => string; exact?: boolean; fillOnly?: boolean; noFill?: boolean; paper?: string } // fillOnly / noFill: the canvas paints all fills first, then outlines
 
-const cache = new Map<string, HTMLImageElement>()
-export let onImageLoad: () => void = () => {}
-export const setImageLoadHandler = (f: () => void) => (onImageLoad = f)
-function img(id: string) {
-  let el = cache.get(id)
-  if (!el) {
-    el = new Image()
-    el.onload = () => onImageLoad()
-    el.src = images[id] ?? ''
-    cache.set(id, el)
-  }
-  return el
-}
 
 export function shapePath(ctx: CanvasRenderingContext2D, s: Shape, v: View) {
   const X = (x: number) => v.ox + x * v.s, Y = (y: number) => v.oy - y * v.s
@@ -47,8 +35,12 @@ export function drawShape(ctx: CanvasRenderingContext2D, s: Shape, v: View, st: 
   const X = (x: number) => v.ox + x * v.s, Y = (y: number) => v.oy - y * v.s
   if (s.t === 'inst') { for (const c of expandInst(s)) drawShape(ctx, c, v, st); return }
   if (s.t === 'image') {
-    const el = img(s.img)
-    if (el.complete && el.naturalWidth) {
+    const el = img(s.img), burn = burnOf(s)
+    if (burn && burn !== 'big') { // engraved: shown as it will burn
+      ctx.save(); ctx.imageSmoothingQuality = 'high' // fine dots shrink to a gray, not to stripes
+      ctx.drawImage(burn.view, X(s.x), Y(s.y + s.h), s.w * v.s, s.h * v.s); ctx.restore()
+    }
+    else if (el.complete && el.naturalWidth) {
       ctx.save(); ctx.globalAlpha = s.op
       ctx.drawImage(el, X(s.x), Y(s.y + s.h), s.w * v.s, s.h * v.s)
       ctx.restore()

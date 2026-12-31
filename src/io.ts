@@ -1,6 +1,6 @@
 // File formats: DXF / SVG in and out, plus the app's own project file.
 import type { Laser } from './laser'
-import { type Pt, type Shape, type Pl, type Tag, type BNode, polyVerts, plEdges, dimGeom, leaderLines, bounds, deg, dist, images, defs, tags, tagOf, sweepOf, arcAt, bzFlatten, bzSegs, dimText, flipShape, normA } from './geom'
+import { type Eng, type Pt, type Shape, type Pl, type Tag, type BNode, polyVerts, plEdges, dimGeom, leaderLines, bounds, deg, dist, images, defs, tags, tagOf, sweepOf, arcAt, bzFlatten, bzSegs, dimText, flipShape, normA } from './geom'
 
 export type Label = (mm: number) => string
 
@@ -402,8 +402,13 @@ export function parseProject(text: string): Project {
   if (laser) for (const k of ['airOnCmd', 'airOffCmd', 'kerfTag'] as const) if (typeof laser[k] !== 'string') delete (laser as Partial<Laser>)[k]
   if (laser?.layout) laser.layout = Object.fromEntries(Object.entries(laser.layout).map(([k, o]) => [k, numbers(o, { x: 0, y: 0 })]))
   if (laser?.test) laser.test = numbers(laser.test, { p0: 60, p1: 100, v0: 100, v1: 900, cols: 5, rows: 5, size: 10, passes: 1, x: 10, y: 10 })
+  const pic = (s: Shape): Shape => {
+    if (s.t !== 'image' || s.eng == null) return s
+    const e = s.eng as Partial<Eng>, lim = (v: unknown, lo: number, d: number) => Math.max(lo, Math.min(100, num(v, d)))
+    return { ...s, eng: { mode: e.mode === 'line' || e.mode === 'gray' ? e.mode : 'dither', bright: lim(e.bright, -100, 0), contrast: lim(e.contrast, -100, 0), thr: lim(e.thr, 1, 50), ...(e.inv === true && { inv: true }), ...(e.mir === true && { mir: true }) } }
+  }
   return {
-    ...d, shapes: d.shapes.filter(goodShape), laser, tags: ts.length ? ts : [...tags],
+    ...d, shapes: d.shapes.filter(goodShape).map(pic), laser, tags: ts.length ? ts : [...tags],
     images: Object.fromEntries(Object.entries(obj<string>(d.images)).filter(([, v]) => typeof v === 'string' && /^data:image\//.test(v))),
     defs: Object.fromEntries(Object.entries(obj<{ name: string; shapes: Shape[] }>(d.defs)).map(([k, v]) => [k, { name: String(v.name), shapes: (v.shapes ?? []).filter(goodShape) }])),
   }

@@ -125,6 +125,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); flex: none; }
 .props label { display: block; margin-bottom: 10px; color: var(--ink-2); font-size: 13px; }
 .props label input { margin-top: 3px; color: var(--ink); font-size: 14px; }
+.props label.bar { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; }
+.props label.bar b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.props label.bar input { grid-column: 1 / -1; width: 100%; margin-top: 2px; padding: 0; accent-color: var(--accent); }
 .props label select { display: block; width: 100%; margin-top: 3px; }
 .props .empty, .props .note { color: var(--ink-2); max-width: 28ch; }
 .status { grid-area: status; display: flex; justify-content: space-between; align-items: center; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }

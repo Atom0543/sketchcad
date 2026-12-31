@@ -1,4 +1,5 @@
 // G-code (GRBL, laser mode) from the drawing: one file with every layer, each at its own power / speed / passes.
+import { type Pic, cableSpeed, raster } from './raster'
 import { type Pt, type Shape, type Op, bzEdges, toBz, polyVerts, rectEdges, arcAt, sweepOf, tagOf, tags } from './geom'
 
 export const defaultOp = (cut = false): Op => (cut ? { power: 100, speed: 300, passes: 1 } : { power: 50, speed: 3000, passes: 1 }) // placeholders until a material is chosen
@@ -8,7 +9,7 @@ export const isCut = (t: { name: string; op?: Op }) => (t.op?.mode ?? (/cut/i.te
  *  The maker's web page claims more (400 x 410, 30000 / 40000 mm/min); the machine's own values win. */
 export const MACHINE = { name: 'AlgoLaser Alpha MK2 20W', bedW: 400, bedH: 400, honeycomb: 400, feedX: 20040, feedY: 18040, rapidX: 20040, rapidY: 12628, accel: 2000, maxFeed: 20040, smax: 1000, airOn: 'M8', airOff: 'M9' }
 /** Minutes for one straight run from stop to stop: axis limits + acceleration. */
-function runMin(dx: number, dy: number, len: number, speed: number, maxX: number, maxY: number): number {
+export function runMin(dx: number, dy: number, len: number, speed: number, maxX: number, maxY: number): number {
   const d = Math.hypot(dx, dy)
   if (!(len > 0)) return 0
   const v = Math.min(speed, dx ? (maxX * d) / Math.abs(dx) : Infinity, dy ? (maxY * d) / Math.abs(dy) : Infinity) / 60, a = MACHINE.accel // mm/s
@@ -127,29 +128,46 @@ const HEAD = [`; SketchCAD for ${MACHINE.name}`, '; home the machine first: X0 Y
 const ascii = (s: string) => s.replace(/[^\n\x20-\x7e]|[?!~]/g, '')
 const tail = (out: string[], air?: Air) => { out.push('M5', ...(air ? [air.off] : []), 'G0 X0 Y0', ''); return ascii(out.join('\n')) }
 
-export function toGcode(list: Shape[], smax: number, origin?: Pt, air?: Air): { text: string; box: { x0: number; y0: number; x1: number; y1: number }; minutes: number } {
+/** pics = pictures to engrave, in drawing coordinates like the shapes; one on a cutting layer is left out. `write` false = sizes and times only, no text. */
+export function toGcode(list: Shape[], smax: number, origin?: Pt, air?: Air, pics: Pic[] = [], bedW = MACHINE.bedW, write = true): { text: string; box: Rect4; minutes: number; moves: number; slow: number } {
+  pics = pics.filter((p) => !isCut(picTag(p)))
   const all = list.flatMap((s) => paths(s).map((p) => ({ s, p }))).filter((q) => q.p.length > 1)
-  const box = extent(all.map((q) => q.p)), x0 = origin?.x ?? box.x0, y0 = origin?.y ?? box.y0
+  const box = extent([...all.map((q) => q.p), ...pics.map((p) => [{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h }])]), x0 = origin?.x ?? box.x0, y0 = origin?.y ?? box.y0
   const out = [...HEAD], at = { p: { x: 0, y: 0 } }
   const order = [...tags].sort((a, b) => +isCut(a) - +isCut(b)) // engrave first, cut last: parts drop free only at the end
-  let minutes = 0
+  let minutes = 0, moves = 0, slow = 0 // slow = speed at which the cable keeps up with the most detailed picture; 0 = it does already
   for (const t of order) {
     const mine = all.filter((q) => tagOf(q.s) === t).map((q) => q.p.map((v) => ({ x: v.x - x0, y: v.y - y0 })))
-    if (!mine.length || t.op?.skip) continue
+    const mineP = pics.filter((p) => picTag(p) === t)
+    if (!(mine.length || mineP.length) || t.op?.skip) continue
+    if (mineP.length) {
+      const op = t.op ?? defaultOp()
+      out.push(`; layer ${t.name}, picture: ${op.power}% ${op.speed} mm/min x${op.passes}`, 'M4 S0 ; engraving: dynamic power')
+      if (air) out.push(op.air === false ? air.off : air.on)
+      for (const p of mineP) {
+        const q = { ...p, x: p.x - x0, y: p.y - y0 }, r = raster(write ? out : null, q, op, smax, bedW, at), v = cableSpeed(q, op, smax, bedW, r.rate)
+        minutes += r.minutes; moves += r.moves
+        if (v && (!slow || v < slow)) slow = v
+      }
+    }
+    if (!mine.length) continue
     minutes += block(out, isCut(t) ? insideFirst(linkLoops(mine).map((q) => q.p)) : mine, t.op ?? defaultOp(isCut(t)), isCut(t), smax, `layer ${t.name}`, at, air)
   }
-  return { text: tail(out, air), box, minutes }
+  return { text: write ? tail(out, air) : '', box, minutes, moves, slow }
 }
+const picTag = (p: Pic) => tags.find((t) => t.id === (p.tag ?? '0')) ?? tags[0]
 
+/** Pictures leave Y out while a line stays level. */
+const MOVE = /^G([01]) X(\S+)(?: Y(\S+))?/
 /** Rectangle of everything a finished G-code file burns (its G1 moves), in machine mm. */
 export function frameBox(text: string): { x0: number; y0: number; x1: number; y1: number } | null {
   let x = 0, y = 0, b: { x0: number; y0: number; x1: number; y1: number } | null = null
   const add = () => { b = b ? { x0: Math.min(b.x0, x), y0: Math.min(b.y0, y), x1: Math.max(b.x1, x), y1: Math.max(b.y1, y) } : { x0: x, y0: y, x1: x, y1: y } }
   for (const l of text.split('\n')) {
-    const m = /^G([01]) X(\S+) Y(\S+)/.exec(l)
+    const m = MOVE.exec(l)
     if (!m) continue
     if (m[1] === '1') add()
-    x = +m[2]; y = +m[3]
+    x = +m[2]; y = m[3] ? +m[3] : y
     if (m[1] === '1') add()
   }
   return b
@@ -159,9 +177,10 @@ function burns(text: string): Pt[][] {
   const out: Pt[][] = []
   let cur: Pt[] = [{ x: 0, y: 0 }]
   for (const l of text.split('\n')) {
-    const m = /^G([01]) X(\S+) Y(\S+)/.exec(l)
+    const m = MOVE.exec(l)
     if (!m) continue
-    const p = { x: +m[2], y: +m[3] }
+    const last = cur[cur.length - 1], p = { x: +m[2], y: m[3] ? +m[3] : last.y }
+    if (m[1] === '1' && !m[3] && cur.length > 1) { cur[cur.length - 1] = p; continue } // one level picture line = one stretch
     if (m[1] === '0') { if (cur.length > 1) out.push(cur); cur = [p] } else cur.push(p)
   }
   if (cur.length > 1) out.push(cur)

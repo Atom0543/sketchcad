@@ -1,12 +1,14 @@
 import './style.css'
 import {
-  type Pt, type Shape, type Rect, type Poly, type Box, type Txt, type Guide,
+  type Pt, type Shape, type Img, type Rect, type Poly, type Box, type Txt, type Guide,
   images, defs, tags, env, dist, mid, deg, segDist, nearestOnSeg, rectEdges, polyVerts, polyEdges, straightEdges,
   shapeDist, pointInside, translate, bounds, tagOf, isVisible, isLocked, flat, expandInst,
   arcAt, arcFrom3, arcFromBulge, inArc, sweepOf, TAU, rotateShape, scaleShape, cornerFillet, filletArc, filletNode, dimSlide, dimAs, type Dim,
   type BNode, type Bz, bzEdges, nearestOnBz, insertNode, toggleSmooth, toBz, fitFree, cubicAt, bzSegs, flipShape, reflectShape, trimErase, erasedPart, splitShape,
 } from './geom'
-import { drawShape, setImageLoadHandler, type View, FONT } from './render'
+import { drawShape, type View, FONT } from './render'
+import { burnOf, setImageLoadHandler, setLineGap } from './picture'
+import { MAX_MOVES, defaultEng, type Pic } from './raster'
 import { toDxf, toSvg, parseDxf, parseSvg, toProject, parseProject, type Project } from './io'
 import { initPage, type Unit } from './pdf'
 import { initTray, type Panel } from './tray'
@@ -38,6 +40,8 @@ const T = {
     cBL: 'Bottom left', cBR: 'Bottom right', cTL: 'Top left', cTR: 'Top right', emptyPage: 'This page is empty. Move a piece here from the list.', looseT: 'Everything else (ungrouped)',
     unitsHint: 'Pieces can only be split across pages when they are grouped or made into components.', copy: 'Copy', paste: 'Paste', dupl: 'Duplicate',
     laserT: 'Laser options', laserOn: 'Enable laser options', laserColors: 'Colour by tag in SVG / PDF / PNG', setCut: 'Cut', setEngrave: 'Engrave', setScore: 'Score',
+    engOn: 'Engrave this picture', engOff: 'Use as a drawing underlay', engKind: 'Kind', engDots: 'Photo: dots', engGray: 'Photo: power by shade', engLine: 'Logo / line art', engThr: 'Burn from this darkness', engBright: 'Brightness', engContrast: 'Contrast', engInv: 'Swap dark and light', engMir: 'Mirror (for the back of clear material)',
+    engNote: 'Shown as it will burn: black = laser. Set power and speed for its layer in the laser job window, and try on scrap of the same material first. It leaves the app only through that window, not in DXF, SVG, PNG or PDF.', picCut: 'A picture on a cutting layer is not engraved. Move it to an engraving layer.', picBig: 'Too much detail for one job. Increase the line spacing or make the picture smaller.', picWait: 'Loading the picture…', picTurn: 'A part with a picture cannot be turned here. Turn the picture file first, then import it again.', picSlow: 'Too detailed for the USB cable at this speed: the head may stutter and mark unevenly. Set the speed to # mm/min or less, or use a card.',
     foldFine: 'Kerf and line spacing', foldMach: 'Machine settings', foldSpec: 'Machine details', kerfShort: 'kerf', offL: 'off', assignT: 'Use the selection for',
     kerfOn: 'Compensate kerf on export', kerfMm: 'Kerf width (mm)', fillGapL: 'Fill line spacing (mm) - filled areas are engraved as lines this far apart', kerfTagL: 'Applies to tag', checkBtn: 'Check paths', checkOk: 'No open ends or doubled lines.',
     checkRes: 'open ends', checkDup: 'doubled shapes', sheetT: 'Material sheet', sheetW: 'Width (mm)', sheetH: 'Height (mm)', addSheet: 'Add sheet',
@@ -120,6 +124,8 @@ const T = {
     cBL: 'ล่างซ้าย', cBR: 'ล่างขวา', cTL: 'บนซ้าย', cTR: 'บนขวา', emptyPage: 'หน้านี้ยังว่าง ติ๊กเลือกชิ้นงานจากรายการด้านซ้าย', looseT: 'เส้นและรูปที่ไม่ได้จัดกลุ่ม',
     unitsHint: 'ถ้าจะแยกชิ้นงานไว้คนละหน้า ให้จัดกลุ่มหรือสร้างคอมโพเนนต์ก่อน', copy: 'คัดลอก', paste: 'วาง', dupl: 'ทำสำเนา',
     laserT: 'ตัวเลือกงานเลเซอร์', laserOn: 'เปิดตัวเลือกงานเลเซอร์', laserColors: 'ใช้สีตามเลเยอร์เมื่อส่งออก SVG / PDF / PNG', setCut: 'ตัด', setEngrave: 'สลัก', setScore: 'ขีดรอย',
+    engOn: 'สลักรูปนี้', engOff: 'กลับไปใช้เป็นแบบวาดทับ', engKind: 'ชนิดรูป', engDots: 'รูปถ่าย: ไล่เงาด้วยจุด', engGray: 'รูปถ่าย: ไล่เงาด้วยกำลัง', engLine: 'โลโก้ / ลายเส้น', engThr: 'ยิงเมื่อเข้มตั้งแต่', engBright: 'ความสว่าง', engContrast: 'คอนทราสต์', engInv: 'สลับส่วนมืดกับสว่าง', engMir: 'กลับซ้ายขวา (สำหรับสลักด้านหลังวัสดุใส)',
+    engNote: 'ภาพที่เห็นคือผลที่จะสลัก สีดำคือส่วนที่ยิง ตั้งกำลังและความเร็วของเลเยอร์ได้ในหน้างานเลเซอร์ และลองบนเศษวัสดุชนิดเดียวกันก่อน รูปที่สลักส่งออกได้จากหน้างานเลเซอร์เท่านั้น ไม่ติดไปกับ DXF, SVG, PNG หรือ PDF', picCut: 'รูปที่อยู่ในเลเยอร์ตัดจะไม่ถูกสลัก ให้ย้ายไปเลเยอร์สลัก', picBig: 'รูปละเอียดเกินไปสำหรับงานเดียว ให้เพิ่มระยะห่างเส้นหรือย่อรูป', picWait: 'กำลังโหลดรูป…', picTurn: 'ชิ้นที่มีรูปอยู่ด้วยหมุนที่นี่ไม่ได้ ให้หมุนไฟล์รูปก่อนแล้วนำเข้าใหม่', picSlow: 'รูปละเอียดเกินกว่าที่สาย USB จะส่งทันที่ความเร็วนี้ หัวอาจสะดุดและรอยไม่สม่ำเสมอ ให้ตั้งความเร็วไม่เกิน # มม./นาที หรือใช้การ์ดแทน',
     foldFine: 'รอยตัดและความละเอียด', foldMach: 'ตั้งค่าเครื่อง', foldSpec: 'ข้อมูลเครื่องโดยละเอียด', kerfShort: 'เผื่อรอยตัด', offL: 'ปิด', assignT: 'ใช้รูปที่เลือกสำหรับ',
     kerfOn: 'เผื่อเนื้อวัสดุที่เลเซอร์กินไป', kerfMm: 'ความกว้างรอยตัด (มม.)', fillGapL: 'ระยะห่างเส้นสลัก (มม.)', kerfTagL: 'เผื่อรอยตัดให้เลเยอร์', checkBtn: 'ตรวจหาเส้นที่มีปัญหา', checkOk: 'ไม่พบเส้นที่ไม่ชนกันหรือรูปที่ซ้อนกัน',
     checkRes: 'ปลายเส้นที่ไม่ชนกัน', checkDup: 'รูปที่ซ้อนกัน', sheetT: 'แผ่นวัสดุ', sheetW: 'กว้าง (มม.)', sheetH: 'สูง (มม.)', addSheet: 'เพิ่มแผ่น',
@@ -266,7 +272,7 @@ let props: HTMLElement = document.createElement('div') // body of the Entity inf
 const tb = $<HTMLInputElement>('tb')
 
 env.textW = (s: Txt) => { ctx.save(); ctx.font = `${s.size * 10}px ${FONT}`; const w = ctx.measureText(s.s).width / 10; ctx.restore(); return w }
-setImageLoadHandler(() => draw())
+setImageLoadHandler(() => { draw(); if (jobD.open) renderJob() })
 
 // ---------- helpers ----------
 const fmt = (mm: number) => String(+(mm / UNIT[unit]).toFixed(3))
@@ -978,7 +984,7 @@ function drawReflect() {
   ctx.restore()
 }
 function draw() {
-  readColors()
+  readColors(); setLineGap(laser.fillGap)
   const dpr = devicePixelRatio
   const W = cv.clientWidth, H = cv.clientHeight
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr) }
@@ -1407,7 +1413,8 @@ function buildProps() {
   else if (s.t === 'bz') h += `<p class="note">${tr('nodesL')}: ${s.nodes.length} · ${s.closed ? tr('closedL') : tr('openL')}</p>`
   else if (s.t === 'guide') h += `<p class="note">${tr('guideL')}</p>`
   else if (s.t === 'inst') h += `<p class="note">${tr('component')}: ${esc(defs[s.def]?.name ?? '?')}</p>` + pair(field('posx', 'x', s.x) + field('posy', 'y', s.y))
-  else if (s.t === 'image') h += `<p class="note">${tr('imageL')}</p>` + pair(field('width', 'w', s.w) + field('height', 'h', s.h)) + `<label>${tr('opacity')}<input data-f="op" value="${Math.round(s.op * 100)}" inputmode="numeric"></label>`
+  else if (s.t === 'image' && s.eng) h += engProps(s, field)
+  else if (s.t === 'image') h += `<div class="btnrow"><button class="btn" data-f="eng:on">${tr('engOn')}</button></div><p class="note">${tr('imageL')}</p>` + pair(field('width', 'w', s.w) + field('height', 'h', s.h)) + `<label>${tr('opacity')}<input data-f="op" value="${Math.round(s.op * 100)}" inputmode="numeric"></label>`
   h += fillRow + tagSel
   wireProps()
   function wireProps() {
@@ -1421,7 +1428,39 @@ function buildProps() {
   }
 }
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+/** Panel of an engraved picture. Power and speed belong to its layer and are set in the laser job window. */
+function engProps(s: Img, field: (k: Key, f: string, v: number) => string) {
+  const e = s.eng!, bar = (k: Key, f: string, v: number, lo: number, unitL = '') => `<label class="bar"><span>${tr(k)}</span><b>${v}${unitL}</b><input type="range" data-f="eng:${f}" min="${lo}" max="100" value="${v}"></label>`
+  const chk = (k: Key, f: string, on?: boolean) => `<label class="chk"><input type="checkbox" data-f="eng:${f}"${on ? ' checked' : ''}><span>${tr(k)}</span></label>`
+  return `<label>${tr('engKind')}<select data-f="eng:mode">${([['dither', 'engDots'], ['gray', 'engGray'], ['line', 'engLine']] as const).map(([v, k]) => `<option value="${v}"${e.mode === v ? ' selected' : ''}>${tr(k)}</option>`).join('')}</select></label>`
+    + pair(field('width', 'w', s.w) + field('height', 'h', s.h))
+    + (e.mode === 'line' ? bar('engThr', 'thr', e.thr, 1, '%') : '') + bar('engBright', 'bright', e.bright, -100) + bar('engContrast', 'contrast', e.contrast, -100)
+    + chk('engInv', 'inv', e.inv) + chk('engMir', 'mir', e.mir)
+    + `<label>${tr('fillGapL')}<input type="number" data-f="eng:gap" min="0.02" step="0.01" value="${laser.fillGap}"></label>`
+    + (isCut(tagOf(s)) ? `<p class="note warn">${tr('picCut')}</p>` : '') + (burnOf(s) === 'big' ? `<p class="note warn">${tr('picBig')}</p>` : '')
+    + `<p class="note">${tr('engNote')}</p><div class="btnrow"><button class="btn" data-f="eng:off">${tr('engOff')}</button></div>`
+}
+function applyEng(s: Img, f: string, raw: string) {
+  if (f === 'gap') { laser.fillGap = Math.max(0.02, +raw || 0.1); return refresh() }
+  commitEdit(() => {
+    if (f === 'off') { delete s.eng; return }
+    if (f === 'on') {
+      if (isCut(tagOf(s)) || (s.tag ?? '0') === '0') { // its own power, never that of a cutting layer
+        let t = tags.find((q) => q.name === 'Engrave' && !isCut(q))
+        if (!t) { t = { id: uid(), name: 'Engrave', color: 5, visible: true, locked: false }; tags.push(t) }
+        s.tag = t.id
+      }
+      s.eng = defaultEng(); return
+    }
+    const e = { ...(s.eng ?? defaultEng()) }
+    if (f === 'mode') e.mode = raw === 'line' || raw === 'gray' ? raw : 'dither'
+    else if (f === 'inv' || f === 'mir') { if (e[f]) delete e[f]; else e[f] = true }
+    else if (f === 'thr' || f === 'bright' || f === 'contrast') e[f] = Math.max(f === 'thr' ? 1 : -100, Math.min(100, Math.round(+raw || 0)))
+    s.eng = e
+  })
+}
 function applyField(f: string, raw: string) {
+  if (f.startsWith('eng:')) { const q = shapes[sel]; return q?.t === 'image' ? applyEng(q, f.slice(4), raw) : undefined }
   if (f === 'fillc' || f === 'fillx') {
     const ix = [...selSet].filter((i) => fillable(shapes[i]))
     return commitEdit(() => ix.forEach((i) => { if (f === 'fillx') delete shapes[i].fill; else shapes[i].fill = raw }))
@@ -1572,10 +1611,10 @@ async function ingest(f: File, mode: 'open' | 'import'): Promise<boolean> { // t
     if (!add.length) { toast(`${tr('badFile')}: ${f.name}`); return false }
     if (mode === 'open') endEdit()
     cancel()
-    commitEdit(() => { shapes = mode === 'open' ? add : [...shapes, ...add] }); setSel([])
+    commitEdit(() => { shapes = mode === 'open' ? add : [...shapes, ...add] }); setSel(add[0].t === 'image' && add.length === 1 ? [shapes.length - 1] : [])
     if (undoSnap) undoStack[undoStack.length - 1] = undoSnap // taken before the layers and components were replaced
     if (mode === 'open') markClean()
-    zoomExtents()
+    zoomExtents(); refresh()
     toast(`${tr('imported')} ${add.length} ${tr('shapesW')}${note}`)
     return true
   } catch (e) { toast(`${tr('badFile')}: ${f.name} (${(e as Error).message})`); return false }
@@ -1878,7 +1917,11 @@ function finishMarquee() {
   const q = marquee!
   marquee = null
   const x0 = Math.min(q.a.x, q.b.x), x1 = Math.max(q.a.x, q.b.x), y0 = Math.min(q.a.y, q.b.y), y1 = Math.max(q.a.y, q.b.y)
-  if (x1 - x0 < 4 && y1 - y0 < 4) return refresh()
+  if (x1 - x0 < 4 && y1 - y0 < 4) { // a plain click with no line under it picks the picture there; dragging still draws a box
+    const p = { x: wx(q.a.x), y: wy(q.a.y) }, i = shapes.findLastIndex((s) => s.t === 'image' && isVisible(s) && !isLocked(s) && (!openGroup || s.g === openGroup) && p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h)
+    if (i >= 0) setSel(q.add ? [...selSet, i] : [i])
+    return refresh()
+  }
   const cross = q.b.x < q.a.x // dragging right-to-left selects anything touched
   const w = { x0: wx(x0), x1: wx(x1), y0: wy(y1), y1: wy(y0) }
   const hit = shapes.map((_, i) => i).filter((i) => {
@@ -2395,14 +2438,18 @@ const jobD = document.createElement('dialog')
 jobD.className = 'dlg wide job'
 document.body.appendChild(jobD)
 /** Which part a shape belongs to on the bed: each component copy, each group, the material sheet, or all loose shapes together. */
-const pieceKey = (s: Shape) => s.t === 'guide' || s.t === 'image' ? '' : s.t === 'rect' && s.sheet ? 'sheet' : s.t === 'inst' ? `i:${s.def}:${s.x}:${s.y}` : s.g != null ? 'g' + s.g : 'loose'
+const pieceKey = (s: Shape) => s.t === 'guide' || (s.t === 'image' && !s.eng) ? '' : s.t === 'rect' && s.sheet ? 'sheet' : s.t === 'inst' ? `i:${s.def}:${s.x}:${s.y}` : s.g != null ? 'g' + s.g : 'loose'
 /** The drawing as laid out on the bed: each part shifted by its job offset. The drawing itself is never changed. */
-const pieceCentre = (k: string): Pt => { const b = bounds(flat(shapes.filter((s) => pieceKey(s) === k)), ['guide', 'dim', 'text', 'image']); return b ? { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } : { x: 0, y: 0 } }
+/** Extent of what the laser works on: engraved pictures count, underlays do not. */
+const jobBounds = (l: Shape[]) => bounds(l.filter((s) => s.t !== 'image' || s.eng), ['guide', 'dim', 'text'])
+const hasPic = (k: string) => shapes.some((s) => s.t === 'image' && s.eng && pieceKey(s) === k)
+const pieceCentre = (k: string): Pt => { const b = jobBounds(flat(shapes.filter((s) => pieceKey(s) === k))); return b ? { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } : { x: 0, y: 0 } }
 const jobPlaced = () => {
   const cs = new Map<string, Pt>()
   return shapes.map((s) => {
     const k = pieceKey(s), o = laser.layout?.[k]
     if (!o) return s
+    if (o.r && hasPic(k)) return translate(s, o.x, o.y) // pictures cannot turn, so what lies with them stays put too
     if (o.r && !cs.has(k)) cs.set(k, pieceCentre(k))
     return translate(o.r ? rotateShape(s, cs.get(k)!, (o.r * Math.PI) / 180) : s, o.x, o.y)
   })
@@ -2410,6 +2457,7 @@ const jobPlaced = () => {
 /** Turn the picked part by `deg` about its centre (the sheet never turns). */
 function jobTurn(deg: number, abs = false) {
   if (!jobSel || jobSel === 'sheet') return
+  if (hasPic(jobSel)) return toast(tr('picTurn'))
   const o = ((laser.layout ??= {})[jobSel] ??= { x: 0, y: 0 })
   o.r = ((((abs ? deg : (o.r ?? 0) + deg) % 360) + 360) % 360)
   const b = jobPieces().find((q) => q.k === jobSel)?.b, bed = bedBox() // a turn that pokes past the bed edge slides back in
@@ -2422,19 +2470,28 @@ function jobTurn(deg: number, abs = false) {
 const jobSheet = () => jobPlaced().find((q): q is Rect => q.t === 'rect' && !!q.sheet)
 const jobJoined = () => joinLoops(flat(jobPlaced()).filter((q) => !(q.t === 'rect' && q.sheet)), laser)
 const jobShapes = () => hatchFills(kerfApply(jobJoined(), laser), laser.fillGap).filter((q) => paths(q).length)
+const jobPics = () => jobPlaced().filter((s): s is Img => s.t === 'image' && !!s.eng && isVisible(s))
+/** What the job needs of each picture; wait / big = some are not ready or too detailed. */
+function jobRaster() {
+  setLineGap(laser.fillGap)
+  const l = jobPics(), b = l.map((s) => burnOf(s)), pics: Pic[] = []
+  l.forEach((s, i) => { const q = b[i]; if (q && q !== 'big') pics.push({ x: s.x, y: s.y, w: s.w, h: s.h, cols: q.cols, rows: q.rows, map: q.map, tag: s.tag }) })
+  return { l, pics, wait: b.includes(null), big: b.includes('big') }
+}
+const jobCode = (write: boolean) => { const r = jobRaster(); return { ...r, g: toGcode(jobShapes(), laser.smax, { x: laser.bx!, y: laser.by! }, airOf(), r.pics, laser.bedW, write) } }
 type Piece = { k: string; b: Box; sheet: boolean }
 function jobPieces(): Piece[] {
   const by = new Map<string, Shape[]>(), placed = jobPlaced()
   shapes.forEach((s, i) => { const k = pieceKey(s); if (k && isVisible(s)) by.set(k, [...(by.get(k) ?? []), placed[i]]) }) // key from the drawn shape, not the shifted one
-  return [...by].flatMap(([k, l]) => { const b = bounds(flat(l), ['guide', 'dim', 'text', 'image']); return b ? [{ k, b, sheet: k === 'sheet' }] : [] })
+  return [...by].flatMap(([k, l]) => { const b = jobBounds(flat(l)); return b ? [{ k, b, sheet: k === 'sheet' }] : [] })
 }
 const bedBox = (): Box => ({ x0: laser.bx!, y0: laser.by!, x1: laser.bx! + laser.bedW, y1: laser.by! + laser.bedH })
 const outside = (b: Box, o: Box) => b.x0 < o.x0 - 1e-6 || b.y0 < o.y0 - 1e-6 || b.x1 > o.x1 + 1e-6 || b.y1 > o.y1 + 1e-6
 /** Start over: parts back where they are drawn, bed (0,0) at the sheet's corner or else the lower-left of the work. */
-function bedHere() { laser.layout = {}; const s = jobSheet(), b = bounds(jobShapes()); laser.bx = s?.x ?? b?.x0 ?? 0; laser.by = s?.y ?? b?.y0 ?? 0 }
+function bedHere() { laser.layout = {}; const s = jobSheet(), b = jobBounds([...jobShapes(), ...jobPics()]); laser.bx = s?.x ?? b?.x0 ?? 0; laser.by = s?.y ?? b?.y0 ?? 0 }
 let jobV: View = { ox: 0, oy: 0, s: 1 }, jobSel = '', jobDrag: { k: string; at: Pt } | null = null
 function openJob() {
-  if (!jobShapes().length) return toast(tr('nothing'))
+  if (!jobShapes().length && !jobPics().length) return toast(tr('nothing'))
   if (laser.bx == null || laser.by == null) bedHere()
   jobSel = ''; renderJob(); jobD.showModal()
 }
@@ -2456,7 +2513,7 @@ function drawJob() {
   k.fillStyle = col['ink-2']; k.font = `11px ${FONT}`; k.fillText('0,0', X(bed.x0) + 3, Y(bed.y0) - 4); k.fillText(`${laser.bedW} × ${laser.bedH} mm`, X(bed.x0) + 3, Y(bed.y1) + 13)
   const sheet = jobSheet()
   if (sheet) drawShape(k, { ...sheet, sheet: false }, v, { color: col['ink-2'], w: 1, dash: [6, 4], label, exact: true })
-  for (const q of jobShapes()) { const t = tagOf(q); if (!t.op?.skip) drawShape(k, q, v, { color: ACI[t.color] || col.ink, w: 1, label, exact: true }) }
+  for (const q of [...jobPics().filter((p) => !isCut(tagOf(p))), ...jobShapes()]) { const t = tagOf(q); if (!t.op?.skip) drawShape(k, q, v, { color: ACI[t.color] || col.ink, w: 1, label, exact: true }) }
   if (jobTestOpen) { // where the test grid lands (it ignores the drawing)
     const T = jobTest(), s = T.size
     k.strokeStyle = col.accent; k.lineWidth = 1; k.setLineDash([3, 2])
@@ -2499,9 +2556,10 @@ function testPanel(num: (a: string, v: number, min: number, step?: number) => st
     <div class="btnrow"><button class="btn" data-a="testGo">${tr('testGo')}</button><button class="btn" data-a="testUsb">${tr('viaUsb')}</button><button class="btn" data-a="testCard">${tr('viaCard')}</button></div></div></details>`
 }
 function renderJob() {
-  const list = jobShapes(), sheet = jobSheet(), bed = bedBox(), g = toGcode(list, laser.smax, { x: bed.x0, y: bed.y0 }, airOf())
+  const { l: pics, wait, big, g } = jobCode(false), list = [...jobShapes(), ...pics], sheet = jobSheet(), bed = bedBox()
+  const many = big || g.moves > MAX_MOVES, stop = wait || many || g.box.x0 === Infinity
   const used = tags.filter((t) => list.some((q) => tagOf(q) === t)), m = allMats().find((q) => q.name === matSel)
-  const offBed = outside(g.box, bed), noText = flat(shapes).filter((q) => q.t === 'text').length, loose = kerfLoose(jobJoined(), laser)
+  const offBed = !stop && outside(g.box, bed), noText = flat(shapes).filter((q) => q.t === 'text').length, loose = kerfLoose(jobJoined(), laser)
   const num = (a: string, v: number, min: number, step = 1) => `<input data-a="${a}" type="number" min="${min}" step="${step}" value="${v}">`
   const out = sheet && outside(g.box, { x0: sheet.x, y0: sheet.y, x1: sheet.x + sheet.w, y1: sheet.y + sheet.h })
   jobD.innerHTML = `<h2>${tr('jobT')}</h2><div class="pgwrap"><div class="jobset">
@@ -2536,10 +2594,11 @@ function renderJob() {
     <div class="jobtools">${jobSel && jobSel !== 'sheet' ? `<div class="row"><span>${tr('turnL')}</span><button class="btn" data-a="turnL" title="+90°">↺ 90°</button><button class="btn" data-a="turnR" title="−90°">↻ 90°</button>${num('turn', laser.layout?.[jobSel]?.r ?? 0, -360)}<span>°</span></div>` : `<p class="note">${tr('turnHint')}</p>`}<button class="btn" data-a="bedHere">${tr('bedHere')}</button></div>
     <p class="note">${tr('jobHint')}</p></div></div>
   <div class="jobbar"><div class="jobsum" role="status">
-    <p class="stat"><span>${tr('jobTime')}</span> <b>${Math.floor(g.minutes)}:${String(Math.round((g.minutes % 1) * 60)).padStart(2, '0')}</b> <span>${tr('jobSize')}</span> <b>${fmt(g.box.x1 - g.box.x0)} × ${fmt(g.box.y1 - g.box.y0)} ${unit}</b></p>
+    <p class="stat"><span>${tr('jobTime')}</span> <b>${Math.floor(g.minutes)}:${String(Math.round((g.minutes % 1) * 60)).padStart(2, '0')}</b> ${stop ? '' : `<span>${tr('jobSize')}</span> <b>${fmt(g.box.x1 - g.box.x0)} × ${fmt(g.box.y1 - g.box.y0)} ${unit}</b>`}</p>
+    ${wait ? `<p class="note">${tr('picWait')}</p>` : ''}${many ? `<p class="note warn">${tr('picBig')}</p>` : ''}${pics.some((s) => isCut(tagOf(s))) ? `<p class="note warn">${tr('picCut')}</p>` : ''}${g.slow && !many ? `<p class="note warn">${tr('picSlow').replace('#', String(g.slow))}</p>` : ''}
     ${offBed ? `<p class="note warn">${tr('bedOut')}</p>` : ''}${out ? `<p class="note warn">${tr('bedBig')}</p>` : ''}
     ${noText ? `<p class="note warn">${tr('textSkip')} ${noText}</p>` : ''}${loose ? `<p class="note warn">${tr('kerfLooseT')} ${loose}</p>` : ''}
-  </div><div class="dlgbtns"><button class="btn quiet" data-a="close">${tr('cancelL')}</button><button class="btn" data-a="go"${offBed ? ' disabled' : ''}>${tr('go')}</button><button class="btn" data-a="goCard"${offBed ? ' disabled' : ''}>${tr('viaCard')}</button><button class="btn primary" data-a="goUsb"${offBed ? ' disabled' : ''}>${tr('viaUsb')}</button></div></div>`
+  </div><div class="dlgbtns"><button class="btn quiet" data-a="close">${tr('cancelL')}</button><button class="btn" data-a="go"${offBed || stop ? ' disabled' : ''}>${tr('go')}</button><button class="btn" data-a="goCard"${offBed || stop ? ' disabled' : ''}>${tr('viaCard')}</button><button class="btn primary" data-a="goUsb"${offBed || stop ? ' disabled' : ''}>${tr('viaUsb')}</button></div></div>`
   // view: the whole bed plus anything lying off it, so stray parts can be dragged back
   const c = jobD.querySelector<HTMLCanvasElement>('#jobcv')!, fb = [bed, ...jobPieces().map((p) => p.b)].reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }))
   const sc = Math.min((c.width - 40) / Math.max(1e-6, fb.x1 - fb.x0), (c.height - 40) / Math.max(1e-6, fb.y1 - fb.y0))
@@ -2617,7 +2676,8 @@ jobD.addEventListener('click', (e) => {
     userMats = [...userMats.filter((m) => m.name !== name), { name, cut: [[0, c.speed, c.power, c.passes]], engrave: [en.speed, en.power, laser.fillGap] }]
     matSel = name; matRow = 0; void kvSet('userMaterials', userMats); renderJob()
   } else if (a === 'go' || a === 'goUsb' || a === 'goCard') {
-    const g = toGcode(jobShapes(), laser.smax, { x: laser.bx!, y: laser.by! }, airOf())
+    const { g, wait, big } = jobCode(true)
+    if (wait || big || g.moves > MAX_MOVES) return toast(tr(wait ? 'picWait' : 'picBig'))
     if (outside(g.box, bedBox())) return toast(tr('bedOut'))
     if (a !== 'go') return void send.open(a === 'goUsb' ? 'usb' : 'card', { text: g.text, minutes: g.minutes, name: jobName(), bedW: laser.bedW, bedH: laser.bedH, smax: laser.smax })
     jobD.close()
