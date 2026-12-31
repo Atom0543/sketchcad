@@ -59,7 +59,7 @@ Present in code, not re-tested:
 ## Pending tasks / TODO
 - [x] Publish 0.5.0 (done 2026-12-31, GitHub release v0.5.0)
 - [x] Publish 0.5.1 (done 2026-12-31, GitHub release v0.5.1)
-- [ ] Publish 0.6.0
+- [x] Publish 0.6.0 (done 2026-12-31, GitHub release v0.6.0)
 - [ ] Engrave a small picture on the real machine: first with the beam off, then on scrap; compare line spacing, both directions and the time estimate
 - [ ] Run 0.6.0 on the real machine with the beam off (`live` tests, AI_RULES.md): connect, model shown, home, both traces, stop
 - [ ] Note the exact `$I` answer in MACHINE.md; the app looks for "Alpha MK2" in it
