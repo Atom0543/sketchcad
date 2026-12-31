@@ -28,7 +28,7 @@ const T = {
   en: {
     undo: 'Undo', redo: 'Redo', unit: 'Unit', theme: 'Theme', fc: 'From centre',
     mFile: 'File', mEdit: 'Edit', mView: 'View',
-    new: 'New', open: 'Open…', importf: 'Import…', save: 'Save', saveAs: 'Save as…', exDxf: 'Export DXF', exSvg: 'Export SVG', svgPick: 'Choose the layers to put in this SVG. For the machine\'s screen, export cut and engrave as separate files: every file uses the same frame, so they line up.', turnL: 'Turn', turnHint: 'Click a part on the bed to move or turn it (R = turn 90°, Shift+R = back).', viaUsb: 'Send by cable…', viaCard: 'Card / flash drive…', exGcode: 'Laser job / G-code…', jobT: 'Laser job', airL: 'Control the air pump from G-code', airOnL: 'Air on command', airOffL: 'Air off command', airCol: 'Air', airNote: 'M8 / M9 comes from the maker\'s LightBurn profile for the original Alpha; the maker does not state it for the MK2. Your machine accepts M8, M9, M16 and M17, but only listening to the pump tells which pair drives it. If the pump does not react, try M16 = on, M16 S500 = 50%, M17 = off (reported on an AlgoLaser DIY 5W, where M9 only dropped the pump to 30%). Run a short test job first: if the machine shows "unsupported command", change the commands or untick this.', machT: 'Machine: AlgoLaser Alpha MK2 20W', machSet: 'Use this machine\'s settings (work area, S value, air commands)', machInfo: '<b>Maker\'s spec</b><br>Work area 400 × 400 mm (as your machine\'s screen reports; the web page says 400 × 410)<br>Machine: firmware AlgoLaser MK2 V4.0, laser module ALM-20 20W, TF card slot<br>20 W diode, 450 ±5 nm (blue)<br>Spot 0.16 × 0.14 mm at full power, 0.06 × 0.05 mm at 3%<br>Image engraving up to 30000 mm/min, movement 40000 mm/min (web page; your machine is set lower, see below)<br>Power 24 V 6 A · size 650 × 730 × 240 mm · 6.5 kg<br>Software: AlgoLaser app, LightBurn, LaserGRBL<br><br><b>G-code used here</b><br>GRBL, origin front-left, home first, S 0–1000<br>Cut M3, engrave M4 (the maker\'s table)<br>Speed is capped at 20040 mm/min; if a material asks for more, power drops by the same share<br><br><b>Read from your machine (22 Dec 2026)</b><br>AlgoLaser Alpha MK2, board MK2 V4.0, grblHAL 1.1f, USB 115200 baud<br>Max speed X 20040, Y 18040 mm/min · travel (G0) X 20040, Y 12628 mm/min · acceleration 2000 mm/s²<br>Work area 400 × 400 mm, reached in full with the beam off<br>$30 = 1000, $32 = 1 (laser mode), homing and soft limits on<br><br><b>Parts</b><br>Smart air pump (AAP 1.0, about 30 L/min per one shop listing): when a job runs from the machine\'s screen or the AlgoLaser app it sets the air itself, 100% for cutting and 30% for engraving. From a G-code file only the commands below reach it (not published for the MK2, test first).<br>Fans: the laser module cools itself; no G-code for it is published. The Safe kit enclosure fan and light are switched from the machine\'s screen.<br>Files: the screen takes SVG and images directly, and G-code from LightBurn / LaserGRBL. Nothing says the screen splits SVG colours into cut and engrave, so Export SVG lets you pick layers.<br>Honeycomb 400 × 400 mm: the dashed box in the preview, its place on the bed is assumed<br>Focus block: lower the module until it just touches the block, then the block should still pull out smoothly (focus height is not published)<br>Basic kit: honeycomb, Rotary Roller RR2, riser kit, air pump<br>Pro kit adds a smart camera, Safe kit a smart enclosure<br>Options: 1064 nm infrared module, Y-axis rotary chuck, smoke purifier<br>This app has no rotary or camera output.', testT: 'Material test grid', testMode: 'Test', testP: 'Power %', testV: 'Speed mm/min', testGrid: 'Columns × rows', testSize: 'Square mm', testPos: 'Position X, Y mm', testGo: 'Export test G-code', testHint: 'Power rises left → right, speed rises bottom → top (the table above is laid out as on the bed). The short line left of the bottom-left square marks the start corner. The test ignores your drawing.', testOut: 'The test grid does not fit on the machine bed', noCorner: 'No corner here: click right on a corner (two lines meeting, or a corner of a rectangle / polygon / path). Shift + click a rectangle rounds all four.', dimAsL: 'Show as', textPct: 'Text size (%)',bedT: 'Machine work area', bedHere: 'Reset layout (parts as drawn, machine corner at lower-left)', bedOut: 'Some parts are outside the machine work area: drag them in before exporting', jobHint: 'Click a part to see its size and position, drag it to place it on the bed (only for the G-code, your drawing stays as it is). Groups and components move on their own; loose lines move together.', noCutMat: 'The maker gives no cutting settings for this material (engrave only)', noEngMat: 'The maker gives no engraving settings for this material', pvcWarn: 'PVC (incl. foam board) gives off chlorine gas when lasered: it rusts the machine and is harmful to breathe. Only with strong ventilation, and clean the machine afterwards.', acrylNote: 'Blue laser: clear and blue acrylic let the beam through and do not cut. Use coloured / opaque acrylic. For clear acrylic the maker says to add laser colour paper.',layersT: 'Layers', modeCut: 'Cut', modeEng: 'Engrave', onL: 'On', jobTime: 'Estimated time', jobSize: 'Size', go: 'Export G-code', cancelL: 'Cancel', noSheet: 'No material sheet: (0,0) is the lower-left corner of the drawing. Add a sheet in Laser options to place parts on the material.', gcodeT: 'G-code settings', sMaxL: 'Full power S value ($30 in GRBL)', powerL: 'Power %', speedL: 'Speed mm/min', passesL: 'Passes', bedBig: 'Some parts are outside the material sheet', matT: 'Material', thickL: 'Thickness (mm)', applyMat: 'Apply to the layers (cut / engrave)', saveMat: 'Save my settings as a material', matName: 'Material name', rmMat: 'Delete this material', matApplied: 'Material settings applied to the layers', exPng: 'Export PNG…', exPdf: 'Page setup / PDF…',
+    new: 'New', open: 'Open…', importf: 'Import…', save: 'Save', saveAs: 'Save as…', exDxf: 'Export DXF', exSvg: 'Export SVG', svgPick: 'Choose the layers to put in this SVG. For the machine\'s screen, export cut and engrave as separate files: every file uses the same frame, so they line up.', turnL: 'Turn', turnHint: 'Click a part on the bed to move or turn it (R = turn 90°, Shift+R = back).', viaUsb: 'Send by cable…', viaCard: 'Card / flash drive…', exGcode: 'Laser job / G-code…', jobT: 'Laser job', airL: 'Control the air pump from G-code', airOnL: 'Air on command', airOffL: 'Air off command', airCol: 'Air', airNote: 'M8 / M9 comes from the maker\'s LightBurn profile for the original Alpha; the maker does not state it for the MK2. Your machine accepts M8, M9, M16 and M17, but only listening to the pump tells which pair drives it. If the pump does not react, try M16 = on, M16 S500 = 50%, M17 = off (reported on an AlgoLaser DIY 5W, where M9 only dropped the pump to 30%). Run a short test job first: if the machine shows "unsupported command", change the commands or untick this.', machT: 'Machine: AlgoLaser Alpha MK2 20W', machSet: 'Use this machine\'s settings (work area, S value, air commands)', machInfo: '<b>Maker\'s spec</b><br>Work area 400 × 400 mm (as your machine\'s screen reports; the web page says 400 × 410)<br>Machine: firmware AlgoLaser MK2 V4.0, laser module ALM-20 20W, TF card slot<br>20 W diode, 450 ±5 nm (blue)<br>Spot 0.16 × 0.14 mm at full power, 0.06 × 0.05 mm at 3%<br>Image engraving up to 30000 mm/min, movement 40000 mm/min (web page; your machine is set lower, see below)<br>Power 24 V 6 A · size 650 × 730 × 240 mm · 6.5 kg<br>Software: AlgoLaser app, LightBurn, LaserGRBL<br><br><b>G-code used here</b><br>GRBL, origin front-left, home first, S 0–1000<br>Cut M3, engrave M4 (the maker\'s table)<br>Speed is capped at 20040 mm/min; if a material asks for more, power drops by the same share<br><br><b>Read from your machine (22 Dec 2026)</b><br>AlgoLaser Alpha MK2, board MK2 V4.0, grblHAL 1.1f, USB 115200 baud<br>Max speed X 20040, Y 18040 mm/min · travel (G0) X 20040, Y 12628 mm/min · acceleration 2000 mm/s²<br>Work area 400 × 400 mm, reached in full with the beam off<br>$30 = 1000, $32 = 1 (laser mode), homing and soft limits on<br><br><b>Parts</b><br>Smart air pump (AAP 1.0, about 30 L/min per one shop listing): when a job runs from the machine\'s screen or the AlgoLaser app it sets the air itself, 100% for cutting and 30% for engraving. From a G-code file only the commands below reach it (not published for the MK2, test first).<br>Fans: the laser module cools itself; no G-code for it is published. The Safe kit enclosure fan and light are switched from the machine\'s screen.<br>Files: the screen takes SVG and images directly, and G-code from LightBurn / LaserGRBL. Nothing says the screen splits SVG colours into cut and engrave, so Export SVG lets you pick layers.<br>Honeycomb 400 × 400 mm: the dashed box in the preview, its place on the bed is assumed<br>Focus block: lower the module until it just touches the block, then the block should still pull out smoothly (focus height is not published)<br>Basic kit: honeycomb, Rotary Roller RR2, riser kit, air pump<br>Pro kit adds a smart camera, Safe kit a smart enclosure<br>Options: 1064 nm infrared module, Y-axis rotary chuck, smoke purifier<br>This app has no rotary or camera output.', testT: 'Material test grid', testMode: 'Test', testP: 'Power %', testV: 'Speed mm/min', testGrid: 'Columns × rows', testSize: 'Square mm', testPos: 'Position X, Y mm', testGo: 'Export test G-code', testHint: 'Power rises left → right, speed rises bottom → top (the table above is laid out as on the bed). The short line left of the bottom-left square marks the start corner. The test ignores your drawing.', testOut: 'The test grid does not fit on the machine bed', noCorner: 'No corner here: click right on a corner (two lines meeting, or a corner of a rectangle / polygon / path). Shift + click a rectangle rounds all four.', dimAsL: 'Show as', textPct: 'Text size (%)',bedT: 'Machine work area', bedHere: 'Reset positions', bedOut: 'Some parts are outside the machine work area: drag them in before exporting', jobHint: 'Click a part to see its size and position, drag it to place it on the bed (only for the G-code, your drawing stays as it is). Groups and components move on their own; loose lines move together.', noCutMat: 'The maker gives no cutting settings for this material (engrave only)', noEngMat: 'The maker gives no engraving settings for this material', pvcWarn: 'PVC (incl. foam board) gives off chlorine gas when lasered: it rusts the machine and is harmful to breathe. Only with strong ventilation, and clean the machine afterwards.', acrylNote: 'Blue laser: clear and blue acrylic let the beam through and do not cut. Use coloured / opaque acrylic. For clear acrylic the maker says to add laser colour paper.',layersT: 'Layers', modeCut: 'Cut', modeEng: 'Engrave', onL: 'On', jobTime: 'Estimated time', jobSize: 'Size', go: 'Export G-code', cancelL: 'Cancel', noSheet: 'No material sheet: (0,0) is the lower-left corner of the drawing. Add a sheet in Laser options to place parts on the material.', gcodeT: 'G-code settings', sMaxL: 'Full power S value ($30 in GRBL)', powerL: 'Power %', speedL: 'Speed mm/min', passesL: 'Passes', bedBig: 'Some parts are outside the material sheet', matT: 'Material', thickL: 'Thickness (mm)', applyMat: 'Apply to the layers (cut / engrave)', saveMat: 'Save my settings as a material', matName: 'Material name', rmMat: 'Delete this material', matApplied: 'Material settings applied to the layers', exPng: 'Export PNG…', exPdf: 'Page setup / PDF…',
     del: 'Delete', clearGuides: 'Clear guides', zoomExt: 'Zoom to fit',
     select: 'Select', eraser: 'Eraser', line: 'Line', rect: 'Rectangle', circle: 'Circle', poly: 'Polygon',
     offset: 'Offset', fillet: 'Round corners', move: 'Move', tape: 'Tape measure', protractor: 'Protractor',
@@ -37,7 +37,8 @@ const T = {
     pageN: 'Page', addPage: 'Add page', delPage: 'Delete page', unitsT: 'Pieces on this page (tick to bring one here, untick to take it off)', scaleWord: 'Scale', showScale: 'Show scale on the page', scaleCorner: 'Scale label corner',
     cBL: 'Bottom left', cBR: 'Bottom right', cTL: 'Top left', cTR: 'Top right', emptyPage: 'This page is empty. Move a piece here from the list.', looseT: 'Everything else (ungrouped)',
     unitsHint: 'Pieces can only be split across pages when they are grouped or made into components.', copy: 'Copy', paste: 'Paste', dupl: 'Duplicate',
-    laserT: 'Laser options', laserOn: 'Enable laser options', laserColors: 'Colour by tag in SVG / PDF / PNG', setCut: 'Set as Cut', setEngrave: 'Set as Engrave', setScore: 'Set as Score',
+    laserT: 'Laser options', laserOn: 'Enable laser options', laserColors: 'Colour by tag in SVG / PDF / PNG', setCut: 'Cut', setEngrave: 'Engrave', setScore: 'Score',
+    foldFine: 'Kerf and line spacing', foldMach: 'Machine settings', foldSpec: 'Machine details', kerfShort: 'kerf', offL: 'off', assignT: 'Use the selection for',
     kerfOn: 'Compensate kerf on export', kerfMm: 'Kerf width (mm)', fillGapL: 'Fill line spacing (mm) - filled areas are engraved as lines this far apart', kerfTagL: 'Applies to tag', checkBtn: 'Check paths', checkOk: 'No open ends or doubled lines.',
     checkRes: 'open ends', checkDup: 'doubled shapes', sheetT: 'Material sheet', sheetW: 'Width (mm)', sheetH: 'Height (mm)', addSheet: 'Add sheet',
     sheetUtil: 'Material used', sheetOut: 'parts outside the sheet', sheetNone: 'Add a sheet, then drag your parts onto it.',
@@ -107,90 +108,93 @@ const T = {
     badFile: 'Could not read this file', unsupported: 'Unsupported file type', saved: 'Saved',
   },
   th: {
-    undo: 'ย้อนกลับ', redo: 'ทำซ้ำ', unit: 'หน่วย', theme: 'ธีม', fc: 'จากจุดกึ่งกลาง',
+    undo: 'เลิกทำ', redo: 'ทำซ้ำ', unit: 'หน่วย', theme: 'สลับธีม', fc: 'วาดจากกึ่งกลาง',
     mFile: 'ไฟล์', mEdit: 'แก้ไข', mView: 'มุมมอง',
-    new: 'ใหม่', open: 'เปิด…', importf: 'นำเข้า…', save: 'บันทึก', saveAs: 'บันทึกเป็น…', exDxf: 'ส่งออก DXF', exSvg: 'ส่งออก SVG', svgPick: 'เลือก layer ที่จะใส่ใน SVG นี้ ถ้าส่งเข้าจอเครื่อง ให้ส่งออกงานตัดกับงานสลักแยกไฟล์ ทุกไฟล์ใช้กรอบเดียวกัน จึงวางตรงกัน', turnL: 'หมุน', turnHint: 'คลิกชิ้นงานบนพื้นที่เครื่องเพื่อย้ายหรือหมุน (R = หมุน 90°, Shift+R = หมุนกลับ)', viaUsb: 'ส่งผ่านสาย…', viaCard: 'การ์ด / flash drive…', exGcode: 'งานเลเซอร์ / G-code…', jobT: 'งานเลเซอร์', airL: 'สั่งเปิด/ปิดปั๊มลมจาก G-code', airOnL: 'คำสั่งเปิดลม', airOffL: 'คำสั่งปิดลม', airCol: 'ลม', airNote: 'M8 / M9 มาจากโปรไฟล์ LightBurn ของผู้ผลิตสำหรับ Alpha รุ่นแรก ผู้ผลิตไม่ได้ระบุไว้สำหรับ MK2 เครื่องของคุณรับทั้ง M8, M9, M16 และ M17 แต่ต้องฟังเสียงปั๊มเองว่าคู่ไหนสั่งปั๊มได้จริง ถ้าปั๊มไม่ตอบสนอง ลอง M16 = เปิด, M16 S500 = 50%, M17 = ปิด (มีรายงานจาก AlgoLaser DIY 5W ซึ่ง M9 แค่ลดปั๊มเหลือ 30%) ลองงานสั้นๆ ก่อน ถ้าเครื่องขึ้น "unsupported command" ให้เปลี่ยนคำสั่งหรือปิดตัวเลือกนี้', machT: 'เครื่อง: AlgoLaser Alpha MK2 20W', machSet: 'ใช้ค่าของเครื่องนี้ (พื้นที่ทำงาน ค่า S คำสั่งลม)', machInfo: '<b>สเปกจากผู้ผลิต</b><br>พื้นที่ทำงาน 400 × 400 มม. (ตามที่จอเครื่องของคุณแสดง หน้าเว็บผู้ผลิตเขียน 400 × 410)<br>เครื่อง: เฟิร์มแวร์ AlgoLaser MK2 V4.0, หัวเลเซอร์ ALM-20 20W, มีช่อง TF card<br>ไดโอด 20 W, 450 ±5 nm (สีน้ำเงิน)<br>จุดเลเซอร์ 0.16 × 0.14 มม. ที่กำลังเต็ม, 0.06 × 0.05 มม. ที่ 3%<br>สลักภาพสูงสุด 30000 มม./นาที, เคลื่อนที่ 40000 มม./นาที (ตามหน้าเว็บ เครื่องของคุณตั้งไว้ต่ำกว่า ดูด้านล่าง)<br>ไฟ 24 V 6 A · ขนาด 650 × 730 × 240 มม. · 6.5 กก.<br>โปรแกรม: แอป AlgoLaser, LightBurn, LaserGRBL<br><br><b>G-code ที่แอปนี้ใช้</b><br>GRBL จุดเริ่มซ้ายหน้า ต้อง home ก่อน S 0–1000<br>ตัด M3 สลัก M4 (ตามตารางผู้ผลิต)<br>ความเร็วถูกจำกัดที่ 20040 มม./นาที ถ้าวัสดุตั้งไว้สูงกว่านี้ กำลังจะลดลงตามสัดส่วนเดียวกัน<br><br><b>ค่าที่อ่านจากเครื่องของคุณ (22 ธ.ค. 2026)</b><br>AlgoLaser Alpha MK2, บอร์ด MK2 V4.0, grblHAL 1.1f, USB 115200 baud<br>ความเร็วสูงสุด X 20040, Y 18040 มม./นาที · เดินเปล่า (G0) X 20040, Y 12628 มม./นาที · ความเร่ง 2000 มม./วินาที²<br>พื้นที่ทำงาน 400 × 400 มม. เดินได้เต็มพื้นที่ (ทดสอบโดยปิดเลเซอร์)<br>$30 = 1000, $32 = 1 (โหมดเลเซอร์), เปิด homing และ soft limit<br><br><b>ส่วนประกอบ</b><br>ปั๊มลมอัจฉริยะ (AAP 1.0 ราว 30 ลิตร/นาที ตามร้านค้าหนึ่งร้าน): ถ้าสั่งงานจากจอเครื่องหรือแอป AlgoLaser ปั๊มจะปรับลมเอง ตัด 100% สลัก 30% ถ้าใช้ไฟล์ G-code จะเปิดปิดได้ด้วยคำสั่งด้านล่างเท่านั้น (ผู้ผลิตไม่ได้ระบุคำสั่งสำหรับ MK2 ให้ลองก่อน)<br>พัดลม: หัวเลเซอร์ระบายความร้อนเอง ผู้ผลิตไม่ได้ระบุคำสั่ง G-code สำหรับพัดลม ส่วนพัดลมและไฟของตู้ครอบ (ชุด Safe) เปิดปิดจากจอเครื่อง<br>ไฟล์: จอเครื่องรับ SVG และรูปภาพได้โดยตรง ส่วน G-code ส่งจาก LightBurn / LaserGRBL ไม่มีข้อมูลว่าจอเครื่องแยกสีใน SVG เป็นตัดกับสลักให้ จึงให้เลือก layer ตอนส่งออก SVG<br>รังผึ้ง 400 × 400 มม.: กรอบเส้นประในภาพ ตำแหน่งบนเครื่องเป็นค่าสมมติ<br>บล็อกโฟกัส: ลดหัวเลเซอร์จนแตะบล็อกพอดี และยังดึงบล็อกออกได้ลื่น (ผู้ผลิตไม่บอกระยะโฟกัส)<br>ชุด Basic: รังผึ้ง, Rotary Roller RR2, ขาเสริม, ปั๊มลม<br>ชุด Pro เพิ่มกล้องอัจฉริยะ ชุด Safe เพิ่มตู้ครอบ<br>อุปกรณ์เสริม: โมดูลอินฟราเรด 1064 nm, หัวจับหมุนแกน Y, เครื่องกรองควัน<br>แอปนี้ยังไม่รองรับ rotary และกล้อง', testT: 'แผ่นทดสอบวัสดุ', testMode: 'ทดสอบ', testP: 'กำลัง %', testV: 'ความเร็ว มม./นาที', testGrid: 'คอลัมน์ × แถว', testSize: 'ขนาดช่อง มม.', testPos: 'ตำแหน่ง X, Y มม.', testGo: 'ส่งออก G-code ทดสอบ', testHint: 'กำลังเพิ่มจากซ้ายไปขวา ความเร็วเพิ่มจากล่างขึ้นบน (ตารางด้านบนเรียงเหมือนบนเครื่อง) ขีดสั้นทางซ้ายของช่องล่างซ้ายคือมุมเริ่ม การทดสอบไม่ใช้แบบที่วาดไว้', testOut: 'แผ่นทดสอบใหญ่เกินพื้นที่เครื่อง', noCorner: 'ตรงนี้ไม่มีมุม: คลิกให้ตรงมุมพอดี (เส้นสองเส้นมาบรรจบกัน หรือมุมของสี่เหลี่ยม/รูปหลายเหลี่ยม/path) กด Shift + คลิกที่สี่เหลี่ยมเพื่อทำทั้งสี่มุม', dimAsL: 'แสดงเป็น', textPct: 'ขนาดตัวอักษร (%)',bedT: 'พื้นที่ทำงานของเครื่อง', bedHere: 'จัดวางใหม่ (ชิ้นงานกลับตามแบบ มุมเครื่องที่ซ้ายล่าง)', bedOut: 'มีชิ้นงานอยู่นอกพื้นที่เครื่อง ลากเข้ามาก่อนส่งออก', jobHint: 'คลิกชิ้นงานเพื่อดูขนาดและตำแหน่ง ลากเพื่อจัดวางบนพื้นที่เครื่อง (จัดเฉพาะใน G-code แบบที่เขียนไว้ไม่ขยับ) ชิ้นที่กรุ๊ปหรือเป็นคอมโพเนนต์ลากแยกกันได้ เส้นที่ไม่ได้กรุ๊ปจะย้ายไปด้วยกัน', noCutMat: 'ผู้ผลิตไม่มีค่าตัดสำหรับวัสดุนี้ (สลักได้อย่างเดียว)', noEngMat: 'ผู้ผลิตไม่มีค่าสลักสำหรับวัสดุนี้', pvcWarn: 'PVC (รวมพลาสวูด) ปล่อยก๊าซคลอรีนตอนโดนเลเซอร์ ทำให้เครื่องเป็นสนิมและอันตรายต่อการหายใจ ใช้เฉพาะเมื่อระบายอากาศดีมาก และทำความสะอาดเครื่องหลังใช้', acrylNote: 'เลเซอร์สีน้ำเงิน: อะคริลิคใสและอะคริลิคสีน้ำเงินแสงทะลุผ่าน ตัดไม่ได้ ใช้อะคริลิคสีทึบ สำหรับอะคริลิคใส ผู้ผลิตแนะนำให้แปะกระดาษสีสำหรับเลเซอร์',layersT: 'เลเยอร์', modeCut: 'ตัด', modeEng: 'สลัก', onL: 'ใช้', jobTime: 'เวลาโดยประมาณ', jobSize: 'ขนาด', go: 'ส่งออก G-code', cancelL: 'ยกเลิก', noSheet: 'ยังไม่มีแผ่นวัสดุ: จุด (0,0) คือมุมซ้ายล่างของงาน เพิ่มแผ่นวัสดุได้ในตัวเลือกงานเลเซอร์ เพื่อจัดวางชิ้นงานบนวัสดุ', gcodeT: 'ตั้งค่า G-code', sMaxL: 'ค่า S ที่กำลังเต็ม ($30 ใน GRBL)', powerL: 'กำลัง %', speedL: 'ความเร็ว มม./นาที', passesL: 'จำนวนรอบ', bedBig: 'มีชิ้นงานอยู่นอกแผ่นวัสดุ', matT: 'วัสดุ', thickL: 'ความหนา (มม.)', applyMat: 'ใส่ค่าให้เลเยอร์ (ตัด / สลัก)', saveMat: 'บันทึกค่าตั้งของฉันเป็นวัสดุ', matName: 'ชื่อวัสดุ', rmMat: 'ลบวัสดุนี้', matApplied: 'ใส่ค่าวัสดุให้เลเยอร์แล้ว', exPng: 'ส่งออก PNG…', exPdf: 'ตั้งค่าหน้ากระดาษ / PDF…',
-    del: 'ลบ', clearGuides: 'ล้างเส้นไกด์', zoomExt: 'ซูมพอดีงาน',
-    select: 'เลือก', eraser: 'ยางลบ', line: 'เส้น', rect: 'สี่เหลี่ยม', circle: 'วงกลม', poly: 'หลายเหลี่ยม',
-    offset: 'ออฟเซ็ต (ขยับขอบ)', fillet: 'ทำมุมโค้งมน', move: 'ย้าย', tape: 'ตลับเมตร', protractor: 'ไม้โปรแทรกเตอร์ (วัดมุม)',
-    dim: 'ใส่ขนาด', text: 'ข้อความ', leader: 'เส้นชี้ (Leader)',
-    arc: 'อาร์ก (จุดศูนย์กลาง, จุดเริ่ม, จุดจบ)', arc2: 'อาร์ก 2 จุด', arc3: 'อาร์ก 3 จุด', rotate: 'หมุน', scale: 'ย่อ/ขยาย',
-    pageN: 'หน้า', addPage: 'เพิ่มหน้า', delPage: 'ลบหน้า', unitsT: 'ชิ้นในหน้านี้ (ติ๊กเพื่อเอามาหน้านี้ เอาติ๊กออกเพื่อเอาออก)', scaleWord: 'สเกล', showScale: 'แสดงสเกลบนหน้ากระดาษ', scaleCorner: 'มุมที่แสดงสเกล',
-    cBL: 'ล่างซ้าย', cBR: 'ล่างขวา', cTL: 'บนซ้าย', cTR: 'บนขวา', emptyPage: 'หน้านี้ว่าง ย้ายชิ้นงานมาจากรายการด้านซ้าย', looseT: 'ชิ้นอื่นๆ (ที่ไม่ได้จัดกลุ่ม)',
-    unitsHint: 'แยกชิ้นไปคนละหน้าได้เมื่อจัดกลุ่มหรือสร้างเป็นคอมโพเนนต์แล้วเท่านั้น', copy: 'คัดลอก', paste: 'วาง', dupl: 'ทำซ้ำ (Duplicate)',
-    laserT: 'ตัวเลือกงานเลเซอร์', laserOn: 'เปิดตัวเลือกงานเลเซอร์', laserColors: 'แยกสีตาม Tag ใน SVG / PDF / PNG', setCut: 'ตั้งเป็นตัด (Cut)', setEngrave: 'ตั้งเป็นแกะสลัก (Engrave)', setScore: 'ตั้งเป็นรอยขีด (Score)',
-    kerfOn: 'ชดเชย kerf ตอนส่งออก', kerfMm: 'ความกว้างรอยตัด kerf (มม.)', fillGapL: 'ระยะห่างเส้นเติมสี (มม.) - พื้นที่ที่เติมสีจะสลักเป็นเส้นห่างเท่านี้', kerfTagL: 'ใช้กับ Tag', checkBtn: 'ตรวจเส้น', checkOk: 'ไม่พบเส้นเปิดหรือเส้นซ้อน',
-    checkRes: 'ปลายเส้นเปิด', checkDup: 'รูปซ้อนกัน', sheetT: 'แผ่นวัสดุ', sheetW: 'กว้าง (มม.)', sheetH: 'สูง (มม.)', addSheet: 'เพิ่มแผ่น',
-    sheetUtil: 'ใช้วัสดุ', sheetOut: 'ชิ้นอยู่นอกแผ่น', sheetNone: 'เพิ่มแผ่นวัสดุ แล้วลากชิ้นงานไปวาง',
-    more: 'เครื่องมือเพิ่มเติม', radius: 'รัศมี', startAng: 'มุมเริ่ม (°)', endAng: 'มุมจบ (°)',
-    h_arc0: 'คลิกจุดศูนย์กลาง', h_arc1: 'คลิกจุดเริ่มต้น (กำหนดรัศมี)', h_arc2: 'เลื่อนเมาส์ไปจุดจบ หรือพิมพ์มุม (°) + Enter · Shift = ตามเข็ม',
-    h_arc20: 'คลิกปลายแรก', h_arc21: 'คลิกปลายที่สอง', h_arc22: 'ดึงความโค้ง หรือพิมพ์ความสูงโค้ง + Enter',
-    h_arc30: 'คลิกจุดเริ่มต้น', h_arc31: 'คลิกจุดที่อาร์กผ่าน', h_arc32: 'คลิกจุดสิ้นสุด',
-    h_rotate0: 'คลิกจุดศูนย์กลางการหมุน (เลือกรูปก่อน หรือคลิกที่รูปเลย)', h_rotate1: 'คลิกทิศทางอ้างอิง', h_rotate2: 'คลิกทิศทางใหม่ หรือพิมพ์มุม (°) + Enter',
-    h_scale0: 'คลิกจุดฐาน (เลือกรูปก่อน หรือคลิกที่รูปเลย)', h_scale1: 'คลิกจุดอ้างอิง', h_scale2: 'คลิกจุดใหม่ หรือพิมพ์อัตราส่วน (เช่น 2) + Enter',
-    l_arc: 'มุมกวาด', l_arc2: 'ความสูงโค้ง', l_arc3: 'รัศมี', l_rotate: 'มุม', l_scale: 'อัตราส่วน',
-    splitX: 'แยกเส้นที่ตัดกัน', splitNone: 'ไม่มีรูปไหนตัดกับรูปที่เลือก',
-    reflect: 'สะท้อน (เส้นกระจก)', l_reflect: 'มุม',
-    h_reflect0: 'เลือกชิ้นงานก่อน เส้นกระจกจะตามเมาส์ (Tab = สลับตั้ง/นอน) คลิกเพื่อกำหนดตำแหน่งเส้น',
-    h_reflect1: 'หมุนเส้นไปมุมที่ต้องการแล้วคลิก ลูกศรบอกฝั่งที่ภาพสะท้อนจะออก · Ctrl = ย้ายแทนการคัดลอก',
-    reflectSide: 'ภาพสะท้อนออกทางนี้',
-    textSkip: 'ข้อความธรรมดาจะไม่ถูกตัดหรือสลัก ถ้าต้องการให้ใช้ “ตัวอักษรเส้น (ตัดเลเซอร์)” · ข้อความที่ถูกข้าม:', kerfLooseT: 'เส้นที่ไม่ได้ต่อกันเป็นรูปปิดจะไม่ถูกชดเชย kerf · จำนวนเส้น:', compUsed: 'คอมโพเนนต์นี้ยังถูกใช้อยู่', autosaved: 'บันทึกอัตโนมัติ', recoverT: 'กู้คืนงานที่ยังไม่ได้บันทึก?', recover: 'กู้คืนงานที่แก้ค้างไว้', discard: 'ทิ้ง', recoverLast: 'เปิดไฟล์ที่บันทึกล่าสุด', closeT: 'บันทึกงานนี้ก่อนไหม?', closeMsg: 'งานนี้มีการแก้ไขที่ยังไม่ได้บันทึก', dontSave: 'ไม่บันทึก', closeCancel: 'ยกเลิก', editingGroup: 'กำลังแก้ไขกลุ่ม (คลิกที่ว่างหรือกด Esc เพื่อออก)',
-    flipH: 'พลิกซ้าย-ขวา', flipV: 'พลิกบน-ล่าง', mirrorH: 'คัดลอกแบบกระจก ซ้าย-ขวา', mirrorV: 'คัดลอกแบบกระจก บน-ล่าง', flipHint: 'กด Ctrl ค้างเพื่อเก็บต้นฉบับไว้และทำสำเนาแบบกระจก',
-    editPts: 'แก้ไขจุด (ดัดเส้น)', penline: 'ปากกา (เส้นตรง)', pencil: 'ดินสอ (วาดอิสระ)',
-    h_penline0: 'คลิกเพื่อวางจุดมุม · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ', h_penline1: 'คลิกเพื่อวางจุดมุม · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ',
-    h_pencil0: 'กดแล้วลากเพื่อวาดอิสระ ปล่อยเมาส์แล้วเส้นจะถูกทำให้เรียบเป็นเส้นโค้งที่แก้ไขได้', l_penline: '', l_pencil: '',
-    pen: 'ปากกา (เส้นโค้ง)', node: 'แก้ไขจุด', bucket: 'ถังสี', stext: 'ตัวอักษรเส้น (ตัดเลเซอร์)', h_stext0: 'พิมพ์ข้อความในกล่องมุมซ้ายบน เลือกฟอนต์ แล้วคลิกเพื่อวาง ตัวอักษรเป็นเส้นจริง ตัดตามขอบ หรือสลักแบบทึบได้', radial: 'ลูกศรบอกเส้นผ่านศูนย์กลาง (Ø)', radialR: 'ลูกศรบอกรัศมี (R)', h_radial0: 'คลิกวงกลมหรือส่วนโค้ง จะมีลูกศรชี้ที่วงกลมพร้อมบอกเส้นผ่านศูนย์กลาง (Ø)', h_radialR0: 'คลิกวงกลมหรือส่วนโค้ง จะมีลูกศรชี้ที่วงกลมพร้อมบอกรัศมี (R)', h_radial1: 'เลื่อนเมาส์ไปตำแหน่งที่จะวางตัวเลข แล้วคลิก · เปลี่ยน Ø / R ทีหลังได้ในแผงคุณสมบัติ ย้ายตัวเลขด้วยเครื่องมือย้าย', h_radialR1: 'เลื่อนเมาส์ไปตำแหน่งที่จะวางตัวเลข แล้วคลิก · เปลี่ยน Ø / R ทีหลังได้ในแผงคุณสมบัติ ย้ายตัวเลขด้วยเครื่องมือย้าย', l_stext: '', l_radial: '', l_radialR: '', stextPh: 'พิมพ์ข้อความ…', stextSize: 'ขนาด (มม.)', stextSolid: 'ทึบ', stextBold: 'ตัวหนา', addFont: '+ เพิ่มฟอนต์ (.ttf / .otf)…', rmFont: 'ลบฟอนต์นี้', badFont: 'ใช้ฟอนต์นี้ไม่ได้', typeText: 'พิมพ์ข้อความก่อน', h_bucket0: 'เลือกสีที่แถบสีมุมซ้ายบน แล้วคลิกในรูปปิดเพื่อเทสี · Shift+คลิก เพื่อล้างสี', toPath: 'แปลงเป็นเส้นที่แก้ไขได้', fillL: 'สีพื้น', noFill: 'ไม่มีสีพื้น', colorL: 'สี', colorAuto: 'อัตโนมัติ', notClosed: 'เส้นรอบยังไม่ปิด: มีเส้นหรือส่วนโค้งที่ปลายไม่ชนกัน', nodesL: 'จำนวนจุด',
-    h_pen0: 'คลิก = จุดมุม · คลิกแล้วลาก = จุดโค้ง · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ · Backspace = ลบจุดล่าสุด',
-    h_pen1: 'คลิก = จุดมุม · คลิกแล้วลาก = จุดโค้ง · คลิกจุดแรกเพื่อปิดรูป · Enter / ดับเบิลคลิก / คลิกขวา = จบ · Backspace = ลบจุดล่าสุด',
-    h_node0: 'คลิกรูปเพื่อแก้จุด คลิกบนเส้นเพื่อเพิ่มจุดตรงนั้น (ใกล้กึ่งกลางจะเกาะกึ่งกลางพอดี) · ลากจุดหรือก้านจับ (วงกลมเล็ก) เพื่อหมุนและดัดโค้ง · ดับเบิลคลิกจุด: มุม ↔ โค้ง · Alt+ลากที่เส้น = ดัดตรงๆ · Delete ลบจุด',
-    h_node1: 'ลากจุดหรือก้านจับ · กด Alt ค้างเพื่อแยกก้านสองข้าง · Delete ลบจุด · ดับเบิลคลิก: มุม ↔ โค้ง', l_pen: '', l_node: '',
-    gridSnap: 'ยึดตาราง', axisH: 'แนวนอน', axisV: 'แนวตั้ง',
-    mWindow: 'หน้าต่าง', selAll: 'เลือกทั้งหมด', group: 'จัดกลุ่ม', ungroup: 'แยกกลุ่ม', makeComp: 'สร้างคอมโพเนนต์', explode: 'ระเบิด (แตกออก)',
-    selectFirst: 'เลือกรูปก่อน', component: 'คอมโพเนนต์', insert: 'วาง', editComp: 'แก้ไข', done: 'เสร็จ',
-    tagsT: 'เลเยอร์ (Tags)', compsT: 'คอมโพเนนต์', entityT: 'ข้อมูลรูป', addTag: 'เพิ่ม Tag', tagL: 'Tag', nSel: 'ชิ้นที่เลือก',
-    posx: 'X', posy: 'Y', close: 'ปิด', activeTag: 'วาดลงใน Tag นี้', visible: 'แสดง / ซ่อน', locked: 'ล็อก', editing: 'กำลังแก้คอมโพเนนต์',
-    noComps: 'ยังไม่มีคอมโพเนนต์ เลือกรูปแล้วกด “สร้างคอมโพเนนต์”', h_place0: 'คลิกเพื่อวางคอมโพเนนต์ · Esc หยุด',
+    new: 'ใหม่', open: 'เปิด…', importf: 'นำเข้า…', save: 'บันทึก', saveAs: 'บันทึกเป็น…', exDxf: 'ส่งออก DXF', exSvg: 'ส่งออก SVG', svgPick: 'เลือกเลเยอร์ที่จะใส่ในไฟล์ SVG ถ้าจะเปิดไฟล์ที่จอเครื่องเลเซอร์ ให้ส่งออกงานตัดและงานสลักแยกคนละไฟล์ ตำแหน่งจะยังตรงกัน', turnL: 'หมุน', turnHint: 'คลิกชิ้นงานในภาพเพื่อย้ายหรือหมุน (R หมุนทีละ 90° · Shift+R หมุนกลับ)', viaUsb: 'ส่งผ่านสาย USB…', viaCard: 'บันทึกลงการ์ด / แฟลชไดรฟ์…', exGcode: 'งานเลเซอร์ (G-code)…', jobT: 'งานเลเซอร์', airL: 'ให้ไฟล์งานสั่งเปิด/ปิดปั๊มลม', airOnL: 'คำสั่งเปิดลม', airOffL: 'คำสั่งปิดลม', airCol: 'ลม', airNote: 'ผู้ผลิตไม่ได้บอกว่าปั๊มลมของ MK2 ใช้คำสั่งไหน ค่าเริ่มต้น M8 = เปิด, M9 = ปิด มาจาก Alpha รุ่นแรก ให้ลองงานสั้น ๆ แล้วฟังเสียงปั๊ม<br>ถ้าปั๊มไม่ทำงาน ให้ลอง M16 = เปิด, M16 S500 = เปิด 50%, M17 = ปิด (เคยมีผู้ใช้ AlgoLaser DIY 5W รายงานไว้ ในรุ่นนั้น M9 แค่ลดลมเหลือ 30%)<br>ถ้าเครื่องขึ้นว่า "unsupported command" ให้เปลี่ยนคำสั่ง หรือเอาเครื่องหมายถูกข้อนี้ออก', machT: 'เครื่อง: AlgoLaser Alpha MK2 20W', machSet: 'ใช้ค่ามาตรฐานของเครื่องนี้', machInfo: '<b>สเปกจากผู้ผลิต</b><br>พื้นที่ทำงาน 400 × 400 มม. (ตามที่จอเครื่องของคุณแสดง หน้าเว็บผู้ผลิตเขียน 400 × 410)<br>เครื่อง: เฟิร์มแวร์ AlgoLaser MK2 V4.0, หัวเลเซอร์ ALM-20 20W, มีช่อง TF card<br>ไดโอด 20 W, 450 ±5 nm (สีน้ำเงิน)<br>จุดเลเซอร์ 0.16 × 0.14 มม. ที่กำลังเต็ม, 0.06 × 0.05 มม. ที่ 3%<br>สลักภาพสูงสุด 30000 มม./นาที, เคลื่อนที่ 40000 มม./นาที (ตามหน้าเว็บ เครื่องของคุณตั้งไว้ต่ำกว่า ดูด้านล่าง)<br>ไฟ 24 V 6 A · ขนาด 650 × 730 × 240 มม. · 6.5 กก.<br>โปรแกรม: แอป AlgoLaser, LightBurn, LaserGRBL<br><br><b>G-code ที่แอปนี้ใช้</b><br>GRBL จุดเริ่มซ้ายหน้า ต้อง home ก่อน S 0–1000<br>ตัด M3 สลัก M4 (ตามตารางผู้ผลิต)<br>ความเร็วถูกจำกัดที่ 20040 มม./นาที ถ้าวัสดุตั้งไว้สูงกว่านี้ กำลังจะลดลงตามสัดส่วนเดียวกัน<br><br><b>ค่าที่อ่านจากเครื่องของคุณ (22 ธ.ค. 2026)</b><br>AlgoLaser Alpha MK2, บอร์ด MK2 V4.0, grblHAL 1.1f, USB 115200 baud<br>ความเร็วสูงสุด X 20040, Y 18040 มม./นาที · เดินเปล่า (G0) X 20040, Y 12628 มม./นาที · ความเร่ง 2000 มม./วินาที²<br>พื้นที่ทำงาน 400 × 400 มม. เดินได้เต็มพื้นที่ (ทดสอบโดยปิดเลเซอร์)<br>$30 = 1000, $32 = 1 (โหมดเลเซอร์), เปิด homing และ soft limit<br><br><b>ส่วนประกอบ</b><br>ปั๊มลมอัจฉริยะ (AAP 1.0 ราว 30 ลิตร/นาที ตามร้านค้าหนึ่งร้าน): ถ้าสั่งงานจากจอเครื่องหรือแอป AlgoLaser ปั๊มจะปรับลมเอง ตัด 100% สลัก 30% ถ้าใช้ไฟล์ G-code จะเปิดปิดได้ด้วยคำสั่งด้านล่างเท่านั้น (ผู้ผลิตไม่ได้ระบุคำสั่งสำหรับ MK2 ให้ลองก่อน)<br>พัดลม: หัวเลเซอร์ระบายความร้อนเอง ผู้ผลิตไม่ได้ระบุคำสั่ง G-code สำหรับพัดลม ส่วนพัดลมและไฟของตู้ครอบ (ชุด Safe) เปิดปิดจากจอเครื่อง<br>ไฟล์: จอเครื่องรับ SVG และรูปภาพได้โดยตรง ส่วน G-code ส่งจาก LightBurn / LaserGRBL ไม่มีข้อมูลว่าจอเครื่องแยกสีใน SVG เป็นตัดกับสลักให้ จึงให้เลือกเลเยอร์เองตอนส่งออก SVG<br>รังผึ้ง 400 × 400 มม.: กรอบเส้นประในภาพ ตำแหน่งบนเครื่องเป็นค่าสมมติ<br>บล็อกโฟกัส: ลดหัวเลเซอร์จนแตะบล็อกพอดี และยังดึงบล็อกออกได้ลื่น (ผู้ผลิตไม่บอกระยะโฟกัส)<br>ชุด Basic: รังผึ้ง, Rotary Roller RR2, ขาเสริม, ปั๊มลม<br>ชุด Pro เพิ่มกล้องอัจฉริยะ ชุด Safe เพิ่มตู้ครอบ<br>อุปกรณ์เสริม: โมดูลอินฟราเรด 1064 nm, หัวจับหมุนแกน Y, เครื่องกรองควัน<br>โปรแกรมนี้ยังไม่รองรับหัวหมุน (rotary) และกล้อง', testT: 'แผ่นทดสอบวัสดุ', testMode: 'ทดสอบการ', testP: 'กำลัง (%)', testV: 'ความเร็ว (มม./นาที)', testGrid: 'จำนวนช่อง (กว้าง × สูง)', testSize: 'ขนาดช่อง (มม.)', testPos: 'ตำแหน่ง X, Y (มม.)', testGo: 'บันทึกไฟล์ทดสอบ', testHint: 'ช่องทางขวาใช้กำลังสูงกว่า ช่องด้านบนใช้ความเร็วสูงกว่า ตารางนี้เรียงเหมือนที่จะเห็นบนเครื่อง ขีดสั้นด้านซ้ายบอกมุมเริ่มต้น แผ่นทดสอบจะไม่รวมแบบที่วาดไว้', testOut: 'แผ่นทดสอบใหญ่เกินพื้นที่ทำงานของเครื่อง', noCorner: 'ตรงนี้ไม่มีมุม ให้คลิกตรงจุดที่เส้นสองเส้นชนกัน ถ้าจะทำมุมสี่เหลี่ยมทั้งสี่มุม ให้กด Shift แล้วคลิก', dimAsL: 'แสดงเป็น', textPct: 'ขนาดตัวอักษร (%)',bedT: 'พื้นที่ทำงานของเครื่อง', bedHere: 'คืนตำแหน่งตามแบบที่วาด', bedOut: 'มีชิ้นงานอยู่นอกพื้นที่ทำงานของเครื่อง ลากกลับเข้ามาก่อนส่งงาน', jobHint: 'ลากชิ้นงานเพื่อจัดตำแหน่งบนเครื่อง แบบที่วาดไว้จะไม่ขยับ กลุ่มและคอมโพเนนต์ย้ายแยกกันได้ ส่วนเส้นที่ไม่ได้จัดกลุ่มจะย้ายไปพร้อมกัน', noCutMat: 'ผู้ผลิตไม่ได้ให้ค่าสำหรับตัดวัสดุนี้ มีแต่ค่าสำหรับสลัก', noEngMat: 'ผู้ผลิตไม่ได้ให้ค่าสำหรับสลักวัสดุนี้', pvcWarn: 'อันตราย: PVC และพลาสวูดปล่อยก๊าซคลอรีนเมื่อโดนเลเซอร์ เป็นอันตรายต่อการหายใจและทำให้เครื่องขึ้นสนิม ใช้เฉพาะเมื่อระบายอากาศได้ดีมาก และทำความสะอาดเครื่องหลังใช้', acrylNote: 'เลเซอร์สีน้ำเงินตัดอะคริลิกใสและอะคริลิกสีน้ำเงินไม่ได้ เพราะแสงทะลุผ่าน ให้ใช้อะคริลิกสีทึบ ถ้าเป็นแบบใส ผู้ผลิตแนะนำให้ติดกระดาษสีสำหรับเลเซอร์ก่อน',layersT: 'เลเยอร์', modeCut: 'ตัด', modeEng: 'สลัก', onL: 'ยิง', jobTime: 'ใช้เวลาประมาณ', jobSize: 'ขนาด', go: 'บันทึกไฟล์ G-code', cancelL: 'ยกเลิก', noSheet: 'ยังไม่ได้ใส่แผ่นวัสดุ จุด (0,0) จึงอยู่ที่มุมซ้ายล่างของงาน เพิ่มแผ่นวัสดุได้ที่แผง “ตัวเลือกงานเลเซอร์”', gcodeT: 'ตั้งค่า G-code', sMaxL: 'ค่า S สูงสุด ($30)', powerL: 'กำลัง (%)', speedL: 'ความเร็ว (มม./นาที)', passesL: 'จำนวนรอบ', bedBig: 'มีชิ้นงานล้ำออกนอกแผ่นวัสดุ', matT: 'วัสดุ', thickL: 'ความหนา (มม.)', applyMat: 'ใช้ค่านี้กับทุกเลเยอร์', saveMat: 'บันทึกเป็นวัสดุของฉัน', matName: 'ตั้งชื่อวัสดุ', rmMat: 'ลบวัสดุนี้', matApplied: 'ตั้งค่าตามวัสดุนี้แล้ว', exPng: 'ส่งออก PNG…', exPdf: 'พิมพ์ / ส่งออก PDF…',
+    del: 'ลบ', clearGuides: 'ลบเส้นไกด์ทั้งหมด', zoomExt: 'แสดงงานทั้งหมด',
+    select: 'เลือก', eraser: 'ยางลบ', line: 'เส้น', rect: 'สี่เหลี่ยม', circle: 'วงกลม', poly: 'รูปหลายเหลี่ยม',
+    offset: 'สร้างเส้นขนานขอบ (Offset)', fillet: 'ลบมุมให้โค้ง', move: 'ย้าย', tape: 'วัดระยะ / วางเส้นไกด์', protractor: 'วัดมุม',
+    dim: 'บอกขนาด', text: 'ข้อความ', leader: 'ข้อความพร้อมเส้นชี้',
+    arc: 'ส่วนโค้ง (จากจุดศูนย์กลาง)', arc2: 'ส่วนโค้ง (ปลายสองข้าง)', arc3: 'ส่วนโค้ง (ผ่าน 3 จุด)', rotate: 'หมุน', scale: 'ย่อ/ขยาย',
+    pageN: 'หน้า', addPage: 'เพิ่มหน้า', delPage: 'ลบหน้า', unitsT: 'ชิ้นงานในหน้านี้ (ติ๊กชิ้นที่ต้องการให้อยู่หน้านี้)', scaleWord: 'มาตราส่วน', showScale: 'แสดงมาตราส่วนบนกระดาษ', scaleCorner: 'ตำแหน่งมาตราส่วน',
+    cBL: 'ล่างซ้าย', cBR: 'ล่างขวา', cTL: 'บนซ้าย', cTR: 'บนขวา', emptyPage: 'หน้านี้ยังว่าง ติ๊กเลือกชิ้นงานจากรายการด้านซ้าย', looseT: 'เส้นและรูปที่ไม่ได้จัดกลุ่ม',
+    unitsHint: 'ถ้าจะแยกชิ้นงานไว้คนละหน้า ให้จัดกลุ่มหรือสร้างคอมโพเนนต์ก่อน', copy: 'คัดลอก', paste: 'วาง', dupl: 'ทำสำเนา',
+    laserT: 'ตัวเลือกงานเลเซอร์', laserOn: 'เปิดตัวเลือกงานเลเซอร์', laserColors: 'ใช้สีตามเลเยอร์เมื่อส่งออก SVG / PDF / PNG', setCut: 'ตัด', setEngrave: 'สลัก', setScore: 'ขีดรอย',
+    foldFine: 'รอยตัดและความละเอียด', foldMach: 'ตั้งค่าเครื่อง', foldSpec: 'ข้อมูลเครื่องโดยละเอียด', kerfShort: 'เผื่อรอยตัด', offL: 'ปิด', assignT: 'ใช้รูปที่เลือกสำหรับ',
+    kerfOn: 'เผื่อเนื้อวัสดุที่เลเซอร์กินไป', kerfMm: 'ความกว้างรอยตัด (มม.)', fillGapL: 'ระยะห่างเส้นสลัก (มม.)', kerfTagL: 'เผื่อรอยตัดให้เลเยอร์', checkBtn: 'ตรวจหาเส้นที่มีปัญหา', checkOk: 'ไม่พบเส้นที่ไม่ชนกันหรือรูปที่ซ้อนกัน',
+    checkRes: 'ปลายเส้นที่ไม่ชนกัน', checkDup: 'รูปที่ซ้อนกัน', sheetT: 'แผ่นวัสดุ', sheetW: 'กว้าง (มม.)', sheetH: 'สูง (มม.)', addSheet: 'เพิ่มแผ่น',
+    sheetUtil: 'ใช้วัสดุไป', sheetOut: 'ชิ้นอยู่นอกแผ่น', sheetNone: 'ใส่ขนาดแล้วกด “เพิ่มแผ่น” จากนั้นลากชิ้นงานไปวางบนแผ่น',
+    more: 'เครื่องมือเพิ่มเติม', radius: 'รัศมี', startAng: 'มุมเริ่มต้น (°)', endAng: 'มุมสิ้นสุด (°)',
+    h_arc0: 'คลิกจุดศูนย์กลาง', h_arc1: 'คลิกจุดเริ่มต้นของส่วนโค้ง', h_arc2: 'คลิกจุดสิ้นสุด หรือพิมพ์มุม (°) แล้วกด Enter · กด Shift เพื่อวาดตามเข็มนาฬิกา',
+    h_arc20: 'คลิกปลายข้างแรก', h_arc21: 'คลิกปลายอีกข้าง', h_arc22: 'เลื่อนเมาส์เพื่อปรับความโค้งแล้วคลิก หรือพิมพ์ความสูงแล้วกด Enter',
+    h_arc30: 'คลิกจุดเริ่มต้น', h_arc31: 'คลิกจุดที่ต้องการให้เส้นโค้งผ่าน', h_arc32: 'คลิกจุดสิ้นสุด',
+    h_rotate0: 'คลิกจุดหมุน (เลือกรูปไว้ก่อน หรือคลิกที่รูปได้เลย)', h_rotate1: 'คลิกเพื่อกำหนดแนวเริ่มต้น', h_rotate2: 'คลิกแนวใหม่ หรือพิมพ์มุม (°) แล้วกด Enter',
+    h_scale0: 'คลิกจุดที่ต้องการให้อยู่กับที่ (เลือกรูปไว้ก่อน หรือคลิกที่รูปได้เลย)', h_scale1: 'คลิกจุดที่จะดึง', h_scale2: 'คลิกตำแหน่งใหม่ หรือพิมพ์จำนวนเท่า เช่น 2 แล้วกด Enter',
+    l_arc: 'มุม', l_arc2: 'ความสูงโค้ง', l_arc3: 'รัศมี', l_rotate: 'มุม', l_scale: 'จำนวนเท่า',
+    splitX: 'ตัดเส้นตรงจุดที่ตัดกัน', splitNone: 'ไม่มีเส้นไหนตัดกับรูปที่เลือก',
+    reflect: 'สะท้อนด้วยเส้นกระจก', l_reflect: 'มุม',
+    h_reflect0: 'เลือกรูปก่อน แล้วคลิกตำแหน่งของเส้นกระจก (Tab สลับแนวตั้ง / แนวนอน)',
+    h_reflect1: 'หมุนเส้นกระจกให้ได้มุมแล้วคลิก ลูกศรชี้ด้านที่ภาพสะท้อนจะอยู่ · กด Ctrl เพื่อย้ายแทนการทำสำเนา',
+    reflectSide: 'ภาพสะท้อนจะอยู่ด้านนี้',
+    textSkip: 'ข้อความธรรมดาจะไม่ถูกยิงเลเซอร์ ให้ใช้เครื่องมือ “ตัวอักษรสำหรับเลเซอร์” แทน จำนวนข้อความที่ข้าม:', kerfLooseT: 'เส้นที่ปลายไม่ชนกันจะไม่ได้เผื่อรอยตัด จำนวนเส้น:', compUsed: 'ลบไม่ได้ เพราะคอมโพเนนต์นี้ยังถูกใช้อยู่ในแบบ', autosaved: 'บันทึกอัตโนมัติ', recoverT: 'กู้คืนงานที่ยังไม่ได้บันทึกไหม?', recover: 'กู้คืนงานล่าสุด', discard: 'ไม่กู้คืน', recoverLast: 'เปิดฉบับที่บันทึกไว้', closeT: 'บันทึกงานก่อนไหม?', closeMsg: 'มีการแก้ไขที่ยังไม่ได้บันทึก', dontSave: 'ไม่บันทึก', closeCancel: 'ยกเลิก', editingGroup: 'กำลังแก้ไขในกลุ่ม (คลิกที่ว่างหรือกด Esc เพื่อออก)',
+    flipH: 'พลิกซ้าย-ขวา', flipV: 'พลิกบน-ล่าง', mirrorH: 'ทำสำเนากลับซ้าย-ขวา', mirrorV: 'ทำสำเนากลับบน-ล่าง', flipHint: 'กด Ctrl ค้างไว้เพื่อเก็บรูปเดิมและทำสำเนากลับด้าน',
+    editPts: 'แก้ไขจุดบนเส้น', penline: 'ปากกา (เส้นตรง)', pencil: 'ดินสอ (วาดอิสระ)',
+    h_penline0: 'คลิกเพื่อวางจุดต่อกันไป · คลิกจุดแรกเพื่อปิดรูป · Enter หรือคลิกขวาเพื่อจบ', h_penline1: 'คลิกเพื่อวางจุดต่อกันไป · คลิกจุดแรกเพื่อปิดรูป · Enter หรือคลิกขวาเพื่อจบ',
+    h_pencil0: 'กดเมาส์ค้างแล้วลากเพื่อวาด พอปล่อยเมาส์ โปรแกรมจะปรับเส้นให้เรียบ', l_penline: '', l_pencil: '',
+    pen: 'ปากกา (เส้นโค้ง)', node: 'แก้ไขจุดบนเส้น', bucket: 'เทสี', stext: 'ตัวอักษรสำหรับเลเซอร์', h_stext0: 'พิมพ์ข้อความและเลือกฟอนต์ในกล่องมุมซ้ายบน แล้วคลิกตำแหน่งที่จะวาง', radial: 'บอกเส้นผ่านศูนย์กลาง (Ø)', radialR: 'บอกรัศมี (R)', h_radial0: 'คลิกวงกลมหรือส่วนโค้งที่ต้องการบอกเส้นผ่านศูนย์กลาง', h_radialR0: 'คลิกวงกลมหรือส่วนโค้งที่ต้องการบอกรัศมี', h_radial1: 'คลิกตำแหน่งที่จะวางตัวเลข · เปลี่ยนเป็น Ø หรือ R ภายหลังได้ที่แผงข้อมูลรูป', h_radialR1: 'คลิกตำแหน่งที่จะวางตัวเลข · เปลี่ยนเป็น Ø หรือ R ภายหลังได้ที่แผงข้อมูลรูป', l_stext: '', l_radial: '', l_radialR: '', stextPh: 'พิมพ์ข้อความ…', stextSize: 'ขนาด (มม.)', stextSolid: 'ตัวทึบ', stextBold: 'ตัวหนา', addFont: 'เพิ่มฟอนต์ (.ttf / .otf)…', rmFont: 'ลบฟอนต์นี้', badFont: 'เปิดไฟล์ฟอนต์นี้ไม่ได้', typeText: 'พิมพ์ข้อความก่อน', h_bucket0: 'เลือกสีที่มุมซ้ายบน แล้วคลิกข้างในรูปเพื่อเทสี · Shift+คลิกเพื่อลบสี', toPath: 'แปลงเป็นเส้นเพื่อแก้ไขจุด', fillL: 'สีพื้น', noFill: 'ไม่มีสีพื้น', colorL: 'สี', colorAuto: 'อัตโนมัติ', notClosed: 'เทสีไม่ได้ เพราะเส้นรอบรูปยังต่อกันไม่ครบ', nodesL: 'จำนวนจุด',
+    h_pen0: 'คลิกเพื่อวางจุดมุม · คลิกแล้วลากเพื่อทำเส้นโค้ง · คลิกจุดแรกเพื่อปิดรูป · Enter เพื่อจบ · Backspace ลบจุดล่าสุด',
+    h_pen1: 'คลิกเพื่อวางจุดมุม · คลิกแล้วลากเพื่อทำเส้นโค้ง · คลิกจุดแรกเพื่อปิดรูป · Enter เพื่อจบ · Backspace ลบจุดล่าสุด',
+    h_node0: 'คลิกรูปที่จะแก้ · คลิกบนเส้นเพื่อเพิ่มจุด · ลากจุดเพื่อย้าย · ดับเบิลคลิกจุดเพื่อสลับมุม / โค้ง · Alt+ลากเส้นเพื่อดัด · Delete ลบจุด',
+    h_node1: 'ลากจุดเพื่อย้าย หรือลากวงกลมเล็กเพื่อดัดโค้ง · กด Alt เพื่อดัดทีละข้าง · ดับเบิลคลิกจุดเพื่อสลับมุม / โค้ง · Delete ลบจุด', l_pen: '', l_node: '',
+    gridSnap: 'ดูดเข้าตาราง', axisH: 'แนวนอน', axisV: 'แนวตั้ง',
+    mWindow: 'หน้าต่าง', selAll: 'เลือกทั้งหมด', group: 'จัดกลุ่ม', ungroup: 'แยกกลุ่ม', makeComp: 'สร้างคอมโพเนนต์', explode: 'แยกออกเป็นเส้น',
+    selectFirst: 'เลือกรูปก่อน แล้วลองอีกครั้ง', component: 'คอมโพเนนต์', insert: 'นำมาวาง', editComp: 'แก้ไข', done: 'เสร็จแล้ว',
+    tagsT: 'เลเยอร์', compsT: 'คอมโพเนนต์', entityT: 'ข้อมูลรูป', addTag: 'เพิ่มเลเยอร์', tagL: 'เลเยอร์', nSel: 'รูปที่เลือกไว้',
+    posx: 'X', posy: 'Y', close: 'ปิด', activeTag: 'วาดลงในเลเยอร์นี้', visible: 'แสดง / ซ่อน', locked: 'ล็อก', editing: 'กำลังแก้ไขคอมโพเนนต์',
+    noComps: 'ยังไม่มีคอมโพเนนต์ เลือกรูปแล้วกด “สร้างคอมโพเนนต์”', h_place0: 'คลิกตำแหน่งที่จะวาง · Esc เพื่อหยุด',
     length: 'ความยาว', angle: 'มุม (°)', width: 'กว้าง', height: 'สูง', diameter: 'เส้นผ่านศูนย์กลาง',
-    corner: 'รัศมีมุมโค้ง', size: 'ขนาดตัวอักษร', offsetf: 'ระยะเส้นขนาด', sides: 'จำนวนด้าน', flat: 'กว้างขอบถึงขอบ', content: 'ข้อความ',
-    opacity: 'ความทึบ (%)', vertices: 'จำนวนจุด', closedL: 'ปิด', openL: 'เปิด', guideL: 'เส้นไกด์ (ไม่ถูกส่งออก)', imageL: 'ภาพลอกลาย (ไม่ถูกส่งออก)',
-    empty: 'คลิกรูปเพื่อแก้ขนาด หรือกด L, R, C เพื่อวาด', props: 'คุณสมบัติ',
-    h_select0: 'คลิกที่รูป กด Delete เพื่อลบ',
+    corner: 'รัศมีมุมโค้ง', size: 'ขนาดตัวอักษร', offsetf: 'ระยะห่างจากรูป', sides: 'จำนวนด้าน', flat: 'ความกว้าง (ด้านถึงด้าน)', content: 'ข้อความ',
+    opacity: 'ความทึบ (%)', vertices: 'จำนวนจุด', closedL: 'รูปปิด', openL: 'เส้นเปิด', guideL: 'เส้นไกด์ (ไม่ติดไปกับไฟล์ที่ส่งออก)', imageL: 'ภาพต้นแบบ (ไม่ติดไปกับไฟล์ที่ส่งออก)',
+    empty: 'คลิกรูปเพื่อดูและแก้ขนาด หรือเริ่มวาดด้วยปุ่ม L (เส้น), R (สี่เหลี่ยม), C (วงกลม)', props: 'คุณสมบัติ',
+    h_select0: 'คลิกรูปเพื่อเลือก · กด Delete เพื่อลบ',
     h_eraser0: 'คลิกหรือลากผ่านรูปเพื่อลบ',
-    h_line0: 'คลิกจุดเริ่มต้น (Ctrl = เริ่มจากกึ่งกลาง)',
-    h_line1: 'คลิกจุดปลาย หรือพิมพ์ความยาว + Enter · Tab สลับไปใส่มุม · Shift ล็อกแกน · Esc จบ',
-    h_rect0: 'คลิกมุมแรก (Ctrl = วาดจากจุดกึ่งกลาง)',
-    h_rect1: 'คลิกมุมตรงข้าม หรือพิมพ์ กว้าง,สูง + Enter',
-    h_circle0: 'คลิกจุดศูนย์กลาง', h_circle1: 'คลิกกำหนดรัศมี หรือพิมพ์รัศมี + Enter',
-    h_poly0: 'คลิกจุดศูนย์กลาง · พิมพ์จำนวนด้าน + s (เช่น 8s) + Enter เพื่อเปลี่ยนจำนวนด้าน',
-    h_poly1: 'เลื่อนเมาส์กำหนดขนาด (วัดขอบถึงขอบ) หรือพิมพ์ความกว้าง + Enter',
-    h_offset0: 'คลิกที่รูปเพื่อขยับขอบเข้า/ออก',
-    h_offset1: 'ดึงเข้าหรือออก หรือพิมพ์ระยะ + Enter · คลิกเพื่อยืนยัน',
-    h_fillet0: 'คลิกที่มุมที่ต้องการให้โค้ง (Shift + คลิกที่สี่เหลี่ยม = ทั้งสี่มุม)',
-    h_fillet1: 'เลื่อนเมาส์กำหนดรัศมี หรือพิมพ์ค่า + Enter · คลิกเพื่อยืนยัน',
-    h_move0: 'คลิกจุดฐาน (เลือกรูปก่อน หรือคลิกที่รูปเลย)',
-    h_move1: 'คลิกจุดปลายทาง หรือพิมพ์ระยะ + Enter · Shift ล็อกแกน · Ctrl = คัดลอก',
-    h_tape0: 'คลิกที่ขอบเพื่อดึงเส้นไกด์ขนาน หรือคลิก 2 จุดเพื่อวัดระยะ',
-    h_tape1: 'คลิกจุดที่สองเพื่ออ่านระยะ',
-    h_tape2: 'ดึงเส้นไกด์ไปที่ระยะที่ต้องการ หรือพิมพ์ค่า + Enter · คลิกเพื่อวาง',
-    h_protractor0: 'คลิกจุดยอดมุม', h_protractor1: 'คลิกจุดบนแขนแรก', h_protractor2: 'คลิกแขนที่สองเพื่ออ่านมุม',
-    h_dim0: 'คลิกจุดแรก', h_dim1: 'คลิกจุดที่สอง', h_dim2: 'คลิกเพื่อวางเส้นขนาด',
-    h_text0: 'คลิกตำแหน่งที่จะวางข้อความ', h_leader0: 'คลิกจุดที่จะชี้', h_leader1: 'คลิกตำแหน่งที่จะวางข้อความ',
-    l_line: 'ความยาว', l_rect: 'ขนาด', l_circle: 'รัศมี', l_poly: 'กว้างขอบถึงขอบ', l_offset: 'ระยะ', l_fillet: 'รัศมี',
+    h_line0: 'คลิกจุดเริ่มต้น · กด Ctrl เพื่อเริ่มจากกึ่งกลางเส้น',
+    h_line1: 'คลิกจุดปลาย หรือพิมพ์ความยาวแล้วกด Enter · Tab สลับไปพิมพ์มุม · Shift ล็อกแนวเส้น · Esc เพื่อจบ',
+    h_rect0: 'คลิกมุมแรก · กด Ctrl เพื่อวาดจากกึ่งกลาง',
+    h_rect1: 'คลิกมุมตรงข้าม หรือพิมพ์ กว้าง,สูง แล้วกด Enter',
+    h_circle0: 'คลิกจุดศูนย์กลาง', h_circle1: 'คลิกเพื่อกำหนดรัศมี หรือพิมพ์รัศมีแล้วกด Enter',
+    h_poly0: 'คลิกจุดศูนย์กลาง · เปลี่ยนจำนวนด้านโดยพิมพ์ เช่น 8s แล้วกด Enter',
+    h_poly1: 'คลิกเพื่อกำหนดขนาด หรือพิมพ์ความกว้าง (ด้านถึงด้าน) แล้วกด Enter',
+    h_offset0: 'คลิกรูปที่ต้องการสร้างเส้นขนานขอบ',
+    h_offset1: 'เลื่อนเข้าหรือออกแล้วคลิก หรือพิมพ์ระยะแล้วกด Enter',
+    h_fillet0: 'คลิกมุมที่ต้องการให้โค้ง · Shift+คลิกสี่เหลี่ยมเพื่อทำทั้งสี่มุม',
+    h_fillet1: 'เลื่อนเมาส์กำหนดรัศมีแล้วคลิก หรือพิมพ์รัศมีแล้วกด Enter',
+    h_move0: 'คลิกจุดที่จะจับ (เลือกรูปไว้ก่อน หรือคลิกที่รูปได้เลย)',
+    h_move1: 'คลิกตำแหน่งใหม่ หรือพิมพ์ระยะแล้วกด Enter · Shift ล็อกแนว · Ctrl ทำสำเนา',
+    h_tape0: 'คลิกสองจุดเพื่อวัดระยะ หรือคลิกที่ขอบแล้วดึงเส้นไกด์ออกมา',
+    h_tape1: 'คลิกจุดที่สองเพื่อดูระยะ',
+    h_tape2: 'คลิกตำแหน่งที่จะวางเส้นไกด์ หรือพิมพ์ระยะแล้วกด Enter',
+    h_protractor0: 'คลิกตรงมุมที่จะวัด', h_protractor1: 'คลิกบนเส้นแรกของมุม', h_protractor2: 'คลิกบนเส้นที่สองเพื่อดูมุม',
+    h_dim0: 'คลิกจุดแรก', h_dim1: 'คลิกจุดที่สอง', h_dim2: 'คลิกตำแหน่งที่จะวางตัวเลขขนาด',
+    h_text0: 'คลิกตำแหน่งที่จะวางข้อความ', h_leader0: 'คลิกจุดที่จะให้เส้นชี้ไป', h_leader1: 'คลิกตำแหน่งที่จะวางข้อความ',
+    l_line: 'ความยาว', l_rect: 'ขนาด', l_circle: 'รัศมี', l_poly: 'ความกว้าง', l_offset: 'ระยะ', l_fillet: 'รัศมี',
     l_move: 'ระยะ', l_tape: 'ระยะ', l_protractor: 'มุม', l_dim: 'ความยาว', l_text: '', l_leader: '', l_select: '', l_eraser: '', l_bucket: '',
-    endpoint: 'จุดปลาย', midpoint: 'จุดกึ่งกลาง', center: 'จุดศูนย์กลาง', quadrant: 'จุดสี่ทิศ', onedge: 'บนขอบ', onguide: 'บนเส้นไกด์', intersect: 'จุดตัด', align: 'แนวเดียวกับจุด', parallel: 'ขนานกับขอบ', perpendicular: 'ตั้งฉากกับขอบ',
-    pageSetup: 'ตั้งค่าหน้ากระดาษ', paper: 'กระดาษ', orient: 'แนวกระดาษ', landscape: 'แนวนอน', portrait: 'แนวตั้ง', pscale: 'สเกล',
-    fit: 'พอดีหน้า', custom: 'กำหนดเอง 1 : N', margin: 'ขอบกระดาษ (มม.)', lineW: 'ความหนาเส้น (มม.)', centerPage: 'จัดกึ่งกลางหน้า',
-    cancel: 'ยกเลิก', print: 'พิมพ์…', dlPdf: 'ดาวน์โหลด PDF', drawing: 'ขนาดงาน', tooBig: 'งานใหญ่กว่ากระดาษที่สเกลนี้',
-    pdfThai: 'ข้อความภาษาไทยอาจไม่แสดงใน PDF ที่ดาวน์โหลด ให้ใช้ “พิมพ์…” แล้วเลือก “บันทึกเป็น PDF” แทน',
+    endpoint: 'จุดปลาย', midpoint: 'จุดกึ่งกลาง', center: 'จุดศูนย์กลาง', quadrant: 'ขอบวงกลม (บน ล่าง ซ้าย ขวา)', onedge: 'บนขอบ', onguide: 'บนเส้นไกด์', intersect: 'จุดตัด', align: 'ตรงแนวกับจุด', parallel: 'ขนานกับขอบ', perpendicular: 'ตั้งฉากกับขอบ',
+    pageSetup: 'ตั้งค่าหน้ากระดาษ', paper: 'กระดาษ', orient: 'แนวกระดาษ', landscape: 'แนวนอน', portrait: 'แนวตั้ง', pscale: 'มาตราส่วน',
+    fit: 'พอดีหน้ากระดาษ', custom: 'กำหนดเอง 1 :', margin: 'ขอบกระดาษ (มม.)', lineW: 'ความหนาเส้น (มม.)', centerPage: 'จัดไว้กลางหน้า',
+    cancel: 'ยกเลิก', print: 'พิมพ์…', dlPdf: 'บันทึก PDF', drawing: 'ขนาดงาน', tooBig: 'งานใหญ่เกินกระดาษ ลองเปลี่ยนมาตราส่วนหรือขนาดกระดาษ',
+    pdfThai: 'ข้อความภาษาไทยอาจไม่ขึ้นในไฟล์ PDF ให้กด “พิมพ์…” แล้วเลือก “บันทึกเป็น PDF” แทน',
     resolution: 'ความละเอียด (dpi)', whiteBg: 'พื้นหลังสีขาว', exportBtn: 'ส่งออก',
-    nothing: 'ยังไม่มีงานให้ส่งออก', imported: 'นำเข้าแล้ว', shapesW: 'ชิ้น', skipped: 'ข้าม (ยังไม่รองรับ)',
-    dwgNote: 'DWG ต้องใช้เวอร์ชันโปรแกรม (กำลังทำ) ตอนนี้ให้บันทึกเป็น DXF จากโปรแกรม CAD เดิมก่อน',
-    badFile: 'อ่านไฟล์นี้ไม่ได้', unsupported: 'ไม่รองรับไฟล์ชนิดนี้', saved: 'บันทึกแล้ว',
+    nothing: 'ยังไม่มีรูปให้ส่งออก', imported: 'นำเข้าแล้ว', shapesW: 'รูป', skipped: 'ข้ามรายการที่ยังไม่รองรับ',
+    dwgNote: 'ยังเปิดไฟล์ DWG ไม่ได้ ให้บันทึกเป็น DXF จากโปรแกรม CAD เดิมก่อน',
+    badFile: 'เปิดไฟล์นี้ไม่ได้', unsupported: 'ยังไม่รองรับไฟล์ชนิดนี้', saved: 'บันทึกแล้ว',
   },
 }
 type Key = keyof typeof T.en
 let lang: 'th' | 'en' = 'th'
 const tr = (k: Key) => T[lang][k]
+/** Date and time in the language of the interface, not the language of Windows. */
+const when = (ts: number, timeOnly = false) => new Date(ts).toLocaleString(lang === 'th' ? 'th-TH' : 'en-GB', timeOnly ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' })
 const trs = (k: string) => (T[lang] as Record<string, string>)[k] ?? k
 
 // ---------- state ----------
@@ -1381,6 +1385,7 @@ document.addEventListener('click', (e) => { if (!menuEl.contains(e.target as Nod
 function field(l: Key, id: string, value: number) {
   return `<label>${tr(l)} (${unit})<input data-f="${id}" value="${fmt(value)}" inputmode="decimal"></label>`
 }
+const pair = (h: string) => `<div class="pair">${h}</div>`
 function buildProps() {
   const s = shapes[sel]
   if (!s) { props.innerHTML = `<p class="empty">${tr('empty')}</p>`; return }
@@ -1392,7 +1397,7 @@ function buildProps() {
   if (s.t === 'line') {
     const ang = deg(Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x))
     h += field('length', 'len', dist(s.a, s.b)) + `<label>${tr('angle')}<input data-f="ang" value="${+ang.toFixed(3)}"></label>`
-  } else if (s.t === 'rect') h += field('width', 'w', s.w) + field('height', 'h', s.h) + field('corner', 'r', s.r)
+  } else if (s.t === 'rect') h += pair(field('width', 'w', s.w) + field('height', 'h', s.h)) + field('corner', 'r', s.r)
   else if (s.t === 'circle') h += field('diameter', 'd', s.r * 2)
   else if (s.t === 'arc') h += field('radius', 'r', s.r) + `<label>${tr('startAng')}<input data-f="a0" value="${+deg(s.a0).toFixed(3)}"></label><label>${tr('endAng')}<input data-f="a1" value="${+deg(s.a0 + sweepOf(s)).toFixed(3)}"></label>`
   else if (s.t === 'poly') h += field('flat', 'flat', s.ap * 2) + `<label>${tr('sides')}<input data-f="n" value="${s.n}" inputmode="numeric"></label>`
@@ -1401,8 +1406,8 @@ function buildProps() {
   else if (s.t === 'pl') h += `<p class="note">${tr('vertices')}: ${s.pts.length} · ${s.closed ? tr('closedL') : tr('openL')}</p>`
   else if (s.t === 'bz') h += `<p class="note">${tr('nodesL')}: ${s.nodes.length} · ${s.closed ? tr('closedL') : tr('openL')}</p>`
   else if (s.t === 'guide') h += `<p class="note">${tr('guideL')}</p>`
-  else if (s.t === 'inst') h += `<p class="note">${tr('component')}: ${esc(defs[s.def]?.name ?? '?')}</p>` + field('posx', 'x', s.x) + field('posy', 'y', s.y)
-  else if (s.t === 'image') h += `<p class="note">${tr('imageL')}</p>` + field('width', 'w', s.w) + field('height', 'h', s.h) + `<label>${tr('opacity')}<input data-f="op" value="${Math.round(s.op * 100)}" inputmode="numeric"></label>`
+  else if (s.t === 'inst') h += `<p class="note">${tr('component')}: ${esc(defs[s.def]?.name ?? '?')}</p>` + pair(field('posx', 'x', s.x) + field('posy', 'y', s.y))
+  else if (s.t === 'image') h += `<p class="note">${tr('imageL')}</p>` + pair(field('width', 'w', s.w) + field('height', 'h', s.h)) + `<label>${tr('opacity')}<input data-f="op" value="${Math.round(s.op * 100)}" inputmode="numeric"></label>`
   h += fillRow + tagSel
   wireProps()
   function wireProps() {
@@ -1471,7 +1476,7 @@ function applyLang() {
   document.documentElement.lang = lang
   document.querySelectorAll<HTMLElement>('[data-i]').forEach((e) => (e.textContent = trs(e.dataset.i!)))
   $('lang').textContent = lang === 'th' ? 'EN' : 'ไทย'
-  buildMenus(); buildTools(); tray.rebuild(); refresh()
+  buildMenus(); buildTools(); tray.rebuild(); refresh(); showSavedAt()
 }
 function toggleTheme() {
   const r = document.documentElement
@@ -2076,6 +2081,7 @@ const markClean = (persist = true) => { // persist: remember this as "the last s
   if (persist) kvSet('saved', { ts: Date.now(), n: docShapes().length, data: cleanData }).catch(() => {})
 }
 function scheduleAutosave() { clearTimeout(asTimer); asTimer = window.setTimeout(() => void autosave(), 1500) }
+let savedAt = 0 // time of the last autosave, 0 = none or failed
 async function autosave() {
   if (recoveryPending) return
   const data = snapshotProject()
@@ -2083,9 +2089,11 @@ async function autosave() {
   lastWritten = data
   try {
     await kvSet('autosave', { ts: Date.now(), dirty: data !== cleanData, n: docShapes().length, data })
-    $('asv').textContent = `${tr('autosaved')} ${new Date().toLocaleTimeString()}`
-  } catch { $('asv').textContent = '' }
+    savedAt = Date.now()
+  } catch { savedAt = 0 }
+  showSavedAt()
 }
+function showSavedAt() { $('asv').textContent = savedAt ? `${tr('autosaved')} ${when(savedAt, true)}` : '' }
 function applyProjectOpen(p: Project) {
   endEdit()
   Object.assign(images, p.images)
@@ -2107,9 +2115,9 @@ async function offerRecovery() {
   const dlg = $<HTMLDialogElement>('recd')
   dlg.oncancel = (e) => e.preventDefault() // Esc must not silently throw the work away
   $('recMsg').textContent = lang === 'th'
-    ? `พบงานที่ยังไม่ได้บันทึกเมื่อ ${new Date(rec.ts).toLocaleString()} (${rec.n} ชิ้น) เพราะโปรแกรมถูกปิดก่อนบันทึก`
-    : `Found unsaved work from ${new Date(rec.ts).toLocaleString()} (${rec.n} objects): the app closed before it was saved.`
-  if (hasSaved) $('recMsg').textContent += lang === 'th' ? ` · ไฟล์ที่บันทึกล่าสุดเมื่อ ${new Date(sv!.ts).toLocaleString()} (${sv!.n} ชิ้น) ยังอยู่` : ` · The last saved version from ${new Date(sv!.ts).toLocaleString()} (${sv!.n} objects) is still available.`
+    ? `โปรแกรมถูกปิดก่อนบันทึก พบงานที่ค้างไว้เมื่อ ${when(rec.ts)} (${rec.n} รูป)`
+    : `Found unsaved work from ${when(rec.ts)} (${rec.n} objects): the app closed before it was saved.`
+  if (hasSaved) $('recMsg').textContent += lang === 'th' ? ` · ฉบับที่บันทึกไว้เมื่อ ${when(sv!.ts)} (${sv!.n} รูป) ยังอยู่` : ` · The last saved version from ${when(sv!.ts)} (${sv!.n} objects) is still available.`
   const recSaved = $('recSaved'); recSaved.hidden = !hasSaved
   $('recGo').onclick = () => { dlg.close(); recoveryPending = false; try { applyProjectOpen(parseProject(rec!.data)) } catch { toast(tr('badFile')) } } // stays "unsaved": closing will ask to save
   recSaved.onclick = () => { dlg.close(); recoveryPending = false; try { applyProjectOpen(parseProject(sv!.data)); markClean() } catch { toast(tr('badFile')) } }
@@ -2468,10 +2476,17 @@ const airOf = () => (laser.air ? { on: laser.airOnCmd, off: laser.airOffCmd } : 
 const testDefaults = (cut: boolean): Test => cut ? { cut, p0: 60, p1: 100, v0: 100, v1: 900, cols: 5, rows: 5, size: 10, passes: 1, x: 10, y: 10 }
   : { cut, p0: 20, p1: 100, v0: 2000, v1: 20000, cols: 5, rows: 5, size: 10, passes: 1, x: 10, y: 10 }
 const jobTest = () => (laser.test ??= testDefaults(true))
-let jobTestOpen = false, jobMachOpen = false
+let jobTestOpen = false
+/** Collapsible group for settings that are rarely touched. The header shows the current value, so nothing important is out of sight. */
+const folds = new Set<string>()
+const fold = (id: string, title: string, now: string, body: string) => `<details class="fold" data-fold="${id}"${folds.has(id) ? ' open' : ''}><summary><span class="ft">${title}</span><span class="fv">${now}</span></summary><div class="fb">${body}</div></details>`
+document.addEventListener('toggle', (e) => { // panels are rebuilt on every change: remember what was open
+  const d = e.target as HTMLDetailsElement, id = d.dataset?.fold
+  if (id && d.isConnected) d.open ? folds.add(id) : folds.delete(id)
+}, true)
 function testPanel(num: (a: string, v: number, min: number, step?: number) => string) {
   const T = jobTest(), rows = Array.from({ length: T.rows }, (_, i) => T.rows - 1 - i) // top row = fastest, as on the bed
-  return `<details${jobTestOpen ? ' open' : ''}><summary data-a="testToggle"><h3 class="sub" style="display:inline">${tr('testT')}</h3></summary>
+  return `<details class="fold"${jobTestOpen ? ' open' : ''}><summary data-a="testToggle"><span class="ft">${tr('testT')}</span></summary><div class="fb">
     <label>${tr('testMode')}<select data-a="t:cut"><option value="cut"${T.cut ? ' selected' : ''}>${tr('modeCut')}</option><option value="engrave"${T.cut ? '' : ' selected'}>${tr('modeEng')}</option></select></label>
     <div class="row"><span>${tr('testP')}</span>${num('t:p0', T.p0, 1)}<span>–</span>${num('t:p1', T.p1, 1)}</div>
     <div class="row"><span>${tr('testV')}</span>${num('t:v0', T.v0, 1)}<span>–</span>${num('t:v1', T.v1, 1)}</div>
@@ -2481,7 +2496,7 @@ function testPanel(num: (a: string, v: number, min: number, step?: number) => st
     <table><tr><th>mm/min \\ %</th>${Array.from({ length: T.cols }, (_, c) => `<th>${testCell(T, c, 0).power}</th>`).join('')}</tr>
     ${rows.map((r) => `<tr><th>${testCell(T, 0, r).speed}</th>${Array.from({ length: T.cols }, () => '<td>□</td>').join('')}</tr>`).join('')}</table>
     <p class="note">${tr('testHint')}</p>
-    <div class="btnrow"><button class="btn" data-a="testGo">${tr('testGo')}</button><button class="btn" data-a="testUsb">${tr('viaUsb')}</button><button class="btn" data-a="testCard">${tr('viaCard')}</button></div></details>`
+    <div class="btnrow"><button class="btn" data-a="testGo">${tr('testGo')}</button><button class="btn" data-a="testUsb">${tr('viaUsb')}</button><button class="btn" data-a="testCard">${tr('viaCard')}</button></div></div></details>`
 }
 function renderJob() {
   const list = jobShapes(), sheet = jobSheet(), bed = bedBox(), g = toGcode(list, laser.smax, { x: bed.x0, y: bed.y0 }, airOf())
@@ -2496,30 +2511,35 @@ function renderJob() {
     ${m && userMats.includes(m) ? `<div class="btnrow"><button class="btn" data-a="rmMat">${tr('rmMat')}</button></div>` : ''}
     <h3 class="sub">${tr('layersT')}</h3>
     <table><tr><th></th><th>${tr('onL')}</th><th></th><th>${tr('powerL')}</th><th>${tr('speedL')}</th><th>${tr('passesL')}</th>${laser.air ? `<th>${tr('airCol')}</th>` : ''}</tr>
-    ${used.map((t) => { const o = t.op ?? defaultOp(isCut(t)); return `<tr><td><span class="sw" style="background:${ACI[t.color] || 'var(--ink)'}"></span> ${esc(t.name)}</td>
+    ${used.map((t) => { const o = t.op ?? defaultOp(isCut(t)); return `<tr><td title="${esc(t.name)}"><span class="sw" style="background:${ACI[t.color] || 'var(--ink)'}"></span> ${esc(t.name)}</td>
       <td><input type="checkbox" data-a="op:${esc(t.id)}:skip"${o.skip ? '' : ' checked'}></td>
       <td><select data-a="op:${esc(t.id)}:mode"><option value="cut"${isCut(t) ? ' selected' : ''}>${tr('modeCut')}</option><option value="engrave"${isCut(t) ? '' : ' selected'}>${tr('modeEng')}</option></select></td>
       <td>${num(`op:${esc(t.id)}:power`, o.power, 0)}</td><td>${num(`op:${esc(t.id)}:speed`, o.speed, 1)}</td><td>${num(`op:${esc(t.id)}:passes`, o.passes, 1)}</td>${laser.air ? `<td><input type="checkbox" data-a="op:${esc(t.id)}:air"${o.air === false ? '' : ' checked'}></td>` : ''}</tr>` }).join('')}</table>
+    ${fold('fine', tr('foldFine'), `${laser.fillGap} mm · ${tr('kerfShort')} ${laser.kerfOn ? laser.kerf + ' mm' : tr('offL')}`, `
     <label>${tr('fillGapL')}${num('fillGap', laser.fillGap, 0.02, 0.01)}</label>
     <label class="chk"><input type="checkbox" data-a="kerfOn"${laser.kerfOn ? ' checked' : ''}><span>${tr('kerfOn')}</span></label>
     ${laser.kerfOn ? `<label>${tr('kerfMm')}${num('kerf', laser.kerf, 0, 0.05)}</label>` : ''}
     <div class="row"><input data-a="matName" placeholder="${tr('matName')}"><button class="btn" data-a="saveMat" style="border-color:var(--line)">${tr('saveMat')}</button></div>
+    `)}
+    ${fold('mach', tr('foldMach'), `${laser.bedW} × ${laser.bedH} mm · S${laser.smax}`, `
     <h3 class="sub">${tr('bedT')}</h3>
     <div class="row">${num('bedW', laser.bedW, 10)}<span>×</span>${num('bedH', laser.bedH, 10)}<span>mm</span></div>
-    <div class="btnrow"><button class="btn" data-a="bedHere">${tr('bedHere')}</button></div>
-    ${jobSel && jobSel !== 'sheet' ? `<div class="row"><span>${tr('turnL')}</span><button class="btn" data-a="turnL" title="+90°">↺ 90°</button><button class="btn" data-a="turnR" title="−90°">↻ 90°</button>${num('turn', laser.layout?.[jobSel]?.r ?? 0, -360)}<span>°</span></div>` : `<p class="note">${tr('turnHint')}</p>`}
     <label>${tr('sMaxL')}${num('smax', laser.smax, 1)}</label>
     <label class="chk"><input type="checkbox" data-a="air"${laser.air ? ' checked' : ''}><span>${tr('airL')}</span></label>
     ${laser.air ? `<label>${tr('airOnL')}<input data-a="airOnCmd" value="${esc(laser.airOnCmd)}"></label><label>${tr('airOffL')}<input data-a="airOffCmd" value="${esc(laser.airOffCmd)}"></label><p class="note">${tr('airNote')}</p>` : ''}
+    <h3 class="sub">${tr('machT')}</h3>
+    <div class="btnrow"><button class="btn" data-a="machSet">${tr('machSet')}</button></div>
+    ${fold('spec', tr('foldSpec'), '', `<p class="note">${tr('machInfo')}</p>`)}
+    `)}
     ${testPanel(num)}
-    <details${jobMachOpen ? ' open' : ''}><summary data-a="machToggle"><h3 class="sub" style="display:inline">${tr('machT')}</h3></summary>
-    <div class="btnrow"><button class="btn" data-a="machSet">${tr('machSet')}</button></div><p class="note">${tr('machInfo')}</p></details>
-    <p class="note">${tr('jobTime')}: ${Math.floor(g.minutes)}:${String(Math.round((g.minutes % 1) * 60)).padStart(2, '0')} · ${tr('jobSize')}: ${fmt(g.box.x1 - g.box.x0)} × ${fmt(g.box.y1 - g.box.y0)} ${unit}</p>
+  </div><div class="jobview"><canvas id="jobcv" width="640" height="560"></canvas>
+    <div class="jobtools">${jobSel && jobSel !== 'sheet' ? `<div class="row"><span>${tr('turnL')}</span><button class="btn" data-a="turnL" title="+90°">↺ 90°</button><button class="btn" data-a="turnR" title="−90°">↻ 90°</button>${num('turn', laser.layout?.[jobSel]?.r ?? 0, -360)}<span>°</span></div>` : `<p class="note">${tr('turnHint')}</p>`}<button class="btn" data-a="bedHere">${tr('bedHere')}</button></div>
+    <p class="note">${tr('jobHint')}</p></div></div>
+  <div class="jobbar"><div class="jobsum" role="status">
+    <p class="stat"><span>${tr('jobTime')}</span> <b>${Math.floor(g.minutes)}:${String(Math.round((g.minutes % 1) * 60)).padStart(2, '0')}</b> <span>${tr('jobSize')}</span> <b>${fmt(g.box.x1 - g.box.x0)} × ${fmt(g.box.y1 - g.box.y0)} ${unit}</b></p>
     ${offBed ? `<p class="note warn">${tr('bedOut')}</p>` : ''}${out ? `<p class="note warn">${tr('bedBig')}</p>` : ''}
     ${noText ? `<p class="note warn">${tr('textSkip')} ${noText}</p>` : ''}${loose ? `<p class="note warn">${tr('kerfLooseT')} ${loose}</p>` : ''}
-    <p class="note">${tr('jobHint')}</p>
-  </div><canvas id="jobcv" width="640" height="560"></canvas></div>
-  <div class="dlgbtns"><button class="btn" data-a="close">${tr('cancelL')}</button><button class="btn" data-a="go"${offBed ? ' disabled' : ''}>${tr('go')}</button><button class="btn" data-a="goCard"${offBed ? ' disabled' : ''}>${tr('viaCard')}</button><button class="btn primary" data-a="goUsb"${offBed ? ' disabled' : ''}>${tr('viaUsb')}</button></div>`
+  </div><div class="dlgbtns"><button class="btn quiet" data-a="close">${tr('cancelL')}</button><button class="btn" data-a="go"${offBed ? ' disabled' : ''}>${tr('go')}</button><button class="btn" data-a="goCard"${offBed ? ' disabled' : ''}>${tr('viaCard')}</button><button class="btn primary" data-a="goUsb"${offBed ? ' disabled' : ''}>${tr('viaUsb')}</button></div></div>`
   // view: the whole bed plus anything lying off it, so stray parts can be dragged back
   const c = jobD.querySelector<HTMLCanvasElement>('#jobcv')!, fb = [bed, ...jobPieces().map((p) => p.b)].reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }))
   const sc = Math.min((c.width - 40) / Math.max(1e-6, fb.x1 - fb.x0), (c.height - 40) / Math.max(1e-6, fb.y1 - fb.y0))
@@ -2582,7 +2602,6 @@ jobD.addEventListener('click', (e) => {
   else if (a === 'turnL') jobTurn(90)
   else if (a === 'turnR') jobTurn(-90)
   else if (a === 'testToggle') { e.preventDefault(); jobTestOpen = !jobTestOpen; renderJob() }
-  else if (a === 'machToggle') { e.preventDefault(); jobMachOpen = !jobMachOpen; renderJob() }
   else if (a === 'machSet') { Object.assign(laser, { bedW: MACHINE.bedW, bedH: MACHINE.bedH, smax: MACHINE.smax, airOnCmd: MACHINE.airOn, airOffCmd: MACHINE.airOff }); renderJob() }
   else if (a === 'testGo' || a === 'testUsb' || a === 'testCard') {
     const T = jobTest(), b = testBox(T)
@@ -2611,20 +2630,18 @@ function renderLaser(b: HTMLElement) {
   let h = chk('on', laser.on, tr('laserOn'))
   if (laser.on) {
     const kt = kerfLayer(laser)
-    h += chk('colors', laser.colors, tr('laserColors'))
-      + `<div class="btnrow"><button class="btn" data-a="cut">${tr('setCut')}</button><button class="btn" data-a="eng">${tr('setEngrave')}</button><button class="btn" data-a="score">${tr('setScore')}</button></div>`
-      + chk('kerfOn', laser.kerfOn, tr('kerfOn'))
-      + `<label>${tr('kerfMm')}<input data-a="kerf" type="number" min="0" step="0.05" value="${laser.kerf}"></label>`
-      + `<label>${tr('fillGapL')}<input data-a="fillGap" type="number" min="0.02" step="0.01" value="${laser.fillGap}"></label>`
-      + `<label>${tr('kerfTagL')}<select data-a="kerfTag">${tags.map((t) => `<option value="${esc(t.id)}"${t.id === kt ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
+    const st = sheet && sheetStats(flat(shapes).filter((q) => !(q.t === 'rect' && q.sheet)), sheet)
+    h += `<h3 class="sub">${tr('assignT')}</h3><div class="btnrow"><button class="btn" data-a="cut">${tr('setCut')}</button><button class="btn" data-a="eng">${tr('setEngrave')}</button><button class="btn" data-a="score">${tr('setScore')}</button></div>`
       + `<div class="btnrow"><button class="btn" data-a="check">${tr('checkBtn')}</button></div>`
       + (check ? `<p class="note">${check.open.length || check.dup.length ? `${check.open.length} ${tr('checkRes')} · ${check.dup.length} ${tr('checkDup')}` : tr('checkOk')}</p>` : '')
-      + `<h3 class="sub">${tr('sheetT')}</h3>`
-      + `<div class="row"><input data-a="sw" type="number" min="1" value="${sheet?.w ?? 600}" title="${tr('sheetW')}"><span>×</span><input data-a="sh" type="number" min="1" value="${sheet?.h ?? 400}" title="${tr('sheetH')}"><button class="btn" data-a="sheet" style="border-color:var(--line)">${tr('addSheet')}</button></div>`
-    if (sheet) {
-      const st = sheetStats(flat(shapes).filter((q) => !(q.t === 'rect' && q.sheet)), sheet)
-      h += `<p class="note">${tr('sheetUtil')}: ${(st.util * 100).toFixed(1)}% · ${st.outside} ${tr('sheetOut')}</p>`
-    } else h += `<p class="note">${tr('sheetNone')}</p>`
+      + fold('kerf', tr('foldFine'), `${tr('kerfShort')} ${laser.kerfOn ? laser.kerf + ' mm' : tr('offL')}`, chk('kerfOn', laser.kerfOn, tr('kerfOn'))
+        + `<label>${tr('kerfMm')}<input data-a="kerf" type="number" min="0" step="0.05" value="${laser.kerf}"></label>`
+        + `<label>${tr('kerfTagL')}<select data-a="kerfTag">${tags.map((t) => `<option value="${esc(t.id)}"${t.id === kt ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>`
+        + `<label>${tr('fillGapL')}<input data-a="fillGap" type="number" min="0.02" step="0.01" value="${laser.fillGap}"></label>`
+        + chk('colors', laser.colors, tr('laserColors')))
+      + fold('sheet', tr('sheetT'), sheet ? `${sheet.w} × ${sheet.h} mm` : tr('offL'), `<div class="row"><input data-a="sw" type="number" min="1" value="${sheet?.w ?? 600}" title="${tr('sheetW')}"><span>×</span><input data-a="sh" type="number" min="1" value="${sheet?.h ?? 400}" title="${tr('sheetH')}"></div><div class="btnrow"><button class="btn" data-a="sheet">${tr('addSheet')}</button></div>`
+        + `<p class="note">${st ? `${tr('sheetUtil')}: ${(st.util * 100).toFixed(1)}%` : tr('sheetNone')}</p>`)
+      + (st?.outside ? `<p class="note warn">${st.outside} ${tr('sheetOut')}</p>` : '')
   }
   b.innerHTML = h
   b.onclick = (e) => {
@@ -2653,7 +2670,7 @@ function renderLaser(b: HTMLElement) {
 const panelList: Panel[] = [
   { id: 'info', title: () => tr('entityT'), render: (b) => { props = b; buildProps() } },
   { id: 'tags', title: () => tr('tagsT'), render: renderTags },
-  { id: 'comps', title: () => tr('compsT'), render: renderComps },
+  { id: 'comps', title: () => tr('compsT'), render: renderComps, startClosed: true },
   { id: 'laser', title: () => tr('laserT'), render: renderLaser, startClosed: true },
 ]
 const tray = initTray($('tray'), panelList, () => tr('close'))

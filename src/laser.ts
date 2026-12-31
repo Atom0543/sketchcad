@@ -169,8 +169,8 @@ export function sheetStats(list: Shape[], sheet: Rect) {
 
 // ponytail: tiny dev-only self-check
 if (import.meta.env?.DEV) {
-  const big: Shape = { t: 'rect', x: 0, y: 0, w: 100, h: 100, r: 0, tag: 'c' }, hole: Shape = { t: 'circle', c: { x: 50, y: 50 }, r: 10, tag: 'c' }
-  const out = kerfApply([big, hole], { ...defaultLaser(), on: true, kerfOn: true, kerf: 1, kerfTag: 'c' })
+  const big: Shape = { t: 'rect', x: 0, y: 0, w: 100, h: 100, r: 0, tag: '0' }, hole: Shape = { t: 'circle', c: { x: 50, y: 50 }, r: 10, tag: '0' }
+  const out = kerfApply([big, hole], { ...defaultLaser(), on: true, kerfOn: true, kerf: 1, kerfTag: '0' })
   console.assert(out[0].t === 'rect' && out[0].w === 101 && out[1].t === 'circle' && out[1].r === 9.5, 'kerf outer grows, hole shrinks')
   const c = checkPaths([{ t: 'line', a: { x: 0, y: 0 }, b: { x: 10, y: 0 } }, { t: 'line', a: { x: 10, y: 0 }, b: { x: 10, y: 10 } }, { t: 'line', a: { x: 10, y: 0 }, b: { x: 0, y: 0 } }])
   console.assert(c.dup.length === 1 && c.open.length === 1, 'checkPaths')

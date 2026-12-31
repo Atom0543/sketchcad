@@ -7,9 +7,16 @@
 - Purpose: 2D CAD as easy as SketchUp, for laser-cut and robot parts, exact in mm
 - Users: makers and robotics builders; Thai first, English switchable
 - Type / platform: Windows 10/11 desktop app (Tauri 2 + TypeScript); also runs in a browser for development
-- Version: 0.5.0
+- Version: 0.5.1
 
 ## Done
+Verified 2026-12-31 (unit tests, build, the page in a browser with a simulated machine, and the built 0.5.1 app opened with the laser job window; NOT on the real machine):
+- Thai interface text rewritten in plain words with one term per idea (layer, kerf, scale, trace, Home); English unchanged
+- Thai is drawn with the bundled Noto Sans Thai, small text is larger, tool letters no longer sit on the icons
+- Laser job window: time, warnings and send buttons stay in view while the settings scroll
+- Clear order of importance: material and layers first; kerf, machine settings and the test grid are folded with their current value in the header; move / turn controls sit under the picture; panel headers are quiet, components start closed
+- Dates and the auto-save time follow the interface language; page setup no longer scrolls sideways
+
 Verified 2026-12-30 (unit tests, and the built page in Chrome with a simulated machine; NOT on the real machine or in the installed app):
 - Saving while a component is being edited keeps the whole drawing, with the edit
 - A machine restart or silence between jobs clears Home and trace; the STOP window cannot be closed while the machine works
@@ -45,7 +52,8 @@ Present in code, not re-tested:
 
 ## Pending tasks / TODO
 - [x] Publish 0.5.0 (done 2026-12-31, GitHub release v0.5.0)
-- [ ] Run 0.5.0 on the real machine with the beam off (`live` tests, AI_RULES.md): connect, model shown, home, both traces, stop
+- [x] Publish 0.5.1 (done 2026-12-31, GitHub release v0.5.1)
+- [ ] Run 0.5.1 on the real machine with the beam off (`live` tests, AI_RULES.md): connect, model shown, home, both traces, stop
 - [ ] Note the exact `$I` answer in MACHINE.md; the app looks for "Alpha MK2" in it
 - [ ] Open a DXF export in AutoCAD
 - [ ] First real job by cable with the beam on (user presses it)
@@ -60,10 +68,12 @@ Present in code, not re-tested:
 |----|-------------|----------|--------|
 | 1 | Dev-only self-check `checkPaths` failed on load: the check expected the wrong number | Low | Fixed 0.5.0 |
 | 2 | Engraving fill lines all run the same way, so half the travel is empty | Low | Open |
+| 3 | Dev-only self-check for kerf failed on load since 0.5.0: it used a layer that does not exist; kerf itself was right (tests/laser.test.ts) | Low | Fixed 0.5.1 |
 
 ## Recent changes
 | Date | Change | Files |
 |------|--------|-------|
+| 2026-12-31 | Thai interface text rewritten, Thai font and text sizes, laser job window bar, page setup width, date language, kerf self-check | src/main.ts, src/send.ts, src/style.css, src/laser.ts |
 | 2026-12-31 | DXF work of `fix/dxf-sketchup` merged: the 0.5.0 writer gives the same result in SketchUp 2024, so it stays; broken shapes in DXF / SVG are skipped | src/io.ts, tests/io.test.ts |
 | 2026-12-30 | Release workflow: GitHub builds and publishes the version in package.json | .github/workflows/release.yml, RELEASE_NOTES.md |
 | 2026-12-30 | MIT license; merged into `main` | LICENSE, package.json, src-tauri/Cargo.toml, README.md |
